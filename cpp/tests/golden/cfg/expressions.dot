@@ -18,7 +18,7 @@ digraph CFG {
     f0_n5 [label="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n6 [label="UnaryOperator -", fillcolor="#1E3A5F"];
     f0_n7 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
-    f0_n8 [label="return", fillcolor="#4A3B16"];
+    f0_n8 [label="return static_cast<int>(Magnitude + 1.5)", fillcolor="#4A3B16"];
     f0_n9 [label="CXXStaticCastExpr", fillcolor="#1E3A5F"];
     f0_n3 -> f0_n2;
     f0_n5 -> f0_n6 [label="true"];
@@ -39,7 +39,7 @@ digraph CFG {
     margin="12";
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f1_n2 [label="return", fillcolor="#4A3B16"];
+    f1_n2 [label="return Text != nullptr && Text[0] == Initial", fillcolor="#4A3B16"];
     f1_n3 [label="BinaryOperator !=", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f1_n4 [label="BinaryOperator ==", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f1_n2 -> f1_n1;
@@ -57,7 +57,7 @@ digraph CFG {
     margin="12";
     f2_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f2_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f2_n2 [label="return", fillcolor="#4A3B16"];
+    f2_n2 [label="return noexcept(potentiallyThrowing()) + sizeof(potentiallyThrowing())", fillcolor="#4A3B16"];
     f2_n3 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f2_n2 -> f2_n1;
     f2_n3 -> f2_n2;
@@ -75,8 +75,8 @@ digraph CFG {
     f3_n3 [label="CallExpr storage", fillcolor="#1E3A5F"];
     f3_n4 [label="ArraySubscriptExpr", fillcolor="#1E3A5F"];
     f3_n5 [label="BinaryOperator =", fillcolor="#1E3A5F"];
-    f3_n2 -> f3_n1 [label="throws"];
-    f3_n3 -> f3_n1 [label="throws"];
+    f3_n2 -> f3_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
+    f3_n3 -> f3_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
     f3_n3 -> f3_n4;
     f3_n2 -> f3_n3;
     f3_n4 -> f3_n5;
@@ -95,12 +95,12 @@ digraph CFG {
     f4_n3 [label="CallExpr nextValue", fillcolor="#1E3A5F"];
     f4_n4 [label="CallExpr storage", fillcolor="#1E3A5F"];
     f4_n5 [label="ArraySubscriptExpr", fillcolor="#1E3A5F"];
-    f4_n6 [label="return", fillcolor="#4A3B16"];
+    f4_n6 [label="return true", fillcolor="#4A3B16"];
     f4_n7 [label="CXXBoolLiteralExpr true", fillcolor="#1E3A5F"];
-    f4_n8 [label="return", fillcolor="#4A3B16"];
+    f4_n8 [label="return false", fillcolor="#4A3B16"];
     f4_n9 [label="CXXBoolLiteralExpr false", fillcolor="#1E3A5F"];
-    f4_n3 -> f4_n1 [label="throws"];
-    f4_n4 -> f4_n1 [label="throws"];
+    f4_n3 -> f4_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
+    f4_n4 -> f4_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
     f4_n4 -> f4_n5;
     f4_n3 -> f4_n4;
     f4_n5 -> f4_n2;
@@ -121,9 +121,9 @@ digraph CFG {
     f5_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f5_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f5_n2 [label="BinaryOperator >", shape="diamond", style="filled", fillcolor="#1F4D3A"];
-    f5_n3 [label="return", fillcolor="#4A3B16"];
+    f5_n3 [label="return (Value / 42)", fillcolor="#4A3B16"];
     f5_n4 [label="BinaryOperator /", fillcolor="#1E3A5F"];
-    f5_n5 [label="return", fillcolor="#4A3B16"];
+    f5_n5 [label="return Value + 1", fillcolor="#4A3B16"];
     f5_n6 [label="BinaryOperator +", fillcolor="#1E3A5F"];
     f5_n3 -> f5_n1;
     f5_n4 -> f5_n3;

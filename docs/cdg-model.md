@@ -4,9 +4,8 @@ The native CDG stage transforms each project-owned `FunctionCfgGraph` into a
 project-owned `FunctionCdgGraph`. It does not use `clang::CFG`, LLVM analysis
 passes, compiler control-dependence output, or a third-party graph builder.
 
-The browser, HTTP API, DOT serializer, and `CdgPrinter` do not expose CDG yet.
-This document describes the native analysis contract that those layers will
-consume.
+The browser, HTTP API, and `CdgPrinter` expose the result on a shared CFG
+layout with a separate layer for control dependence.
 
 ## Function and node coverage
 
@@ -33,6 +32,7 @@ The kind mapping is:
 | `Condition` | `Predicate` |
 | `Transfer` | `Transfer` |
 | `Anchor` | `Anchor` |
+| `NoReturn` | `NoReturn` |
 
 The CDG root is the node originating from the CFG entry. Unreachable CFG nodes
 remain in the CDG with `ReachableFromEntry == false`; control dependence inside
@@ -68,6 +68,10 @@ These properties document termination behavior but do not change the
 post-dominator relation. `immediatePostDominator(N)` is returned only when the
 closest strict post-dominator is unique. It may be absent for terminal nodes
 and non-terminating regions.
+
+These properties are relative to the CFG. A cyclic array range-for may have
+an infinite path in the abstract graph even when the concrete array has a
+fixed number of elements.
 
 ## Control dependence
 
@@ -110,8 +114,14 @@ compact relation representation if profiling proves it necessary.
 
 ## Product integration
 
-`GraphDotSerializer` presents CDG nodes using the same source-oriented visual
-categories as CFG. Control edges show their originating CFG branch label or
-kind; exceptional control edges are dashed. `CdgPrinter`, `POST /api/v1/cdg`,
-and the browser selector expose the same deterministic graph through the
-shared bounded process and sanitized rendering pipelines.
+`CdgPrinter` and `POST /api/v1/cdg` return one deterministic DOT graph with a
+shared set of nodes, execution edges, and control-dependence
+edges. Each dependence edge identifies its originating CFG branch and shows
+that branch's label or kind. Exceptional control edges are dashed.
+
+The browser worker computes the layout using only CFG edges, then routes
+control dependencies at the fixed node positions. The graph pane switches
+among CFG, CDG, and Both in the same sanitized SVG. Selecting a CFG branch
+shows its dependents. Selecting a dependent node shows its controllers.
+The dependence layer starts hidden. **Show all dependencies** displays the
+full layer until the user makes a selection or turns the option off.

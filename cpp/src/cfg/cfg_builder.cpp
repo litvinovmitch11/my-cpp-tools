@@ -227,10 +227,19 @@ private:
   }
 
   [[nodiscard]] FlowFragment makeOperation(ast::AstNodeId Node) {
+    const ast::AstNode &Payload = Ast.node(Node).Payload;
+    const auto &Display = Payload.Display;
     const CfgNodeId Operation = addAstNode(
-        CfgNodeKind::Operation, Node, Ast.node(Node).Payload.Display.Label);
-    if (Ast.node(Node).Payload.Metadata.DoesNotReturn)
+        CfgNodeKind::Operation, Node,
+        Display.SourceSnippet.empty() ? Display.Label : Display.SourceSnippet);
+    if (Payload.Metadata.DoesNotReturn) {
+      if (Payload.Metadata.MayThrow) {
+        const CfgNodeId Terminal =
+            addSyntheticNode(CfgNodeKind::NoReturn, "No return");
+        addEdge(Operation, Terminal, CfgEdgeKind::NoReturn, Node);
+      }
       return FlowFragment{Operation, {}};
+    }
     return FlowFragment{Operation, {{Operation}}};
   }
 
@@ -406,7 +415,9 @@ private:
   }
 
   [[nodiscard]] FlowFragment buildReturn(ast::AstNodeId Node) {
-    const CfgNodeId Transfer = addAstNode(CfgNodeKind::Transfer, Node, "return",
+    const auto &Snippet = Ast.node(Node).Payload.Display.SourceSnippet;
+    const CfgNodeId Transfer = addAstNode(CfgNodeKind::Transfer, Node,
+                                          Snippet.empty() ? "return" : Snippet,
                                           CfgTransferKind::Return);
     addEdge(Transfer, Exit, CfgEdgeKind::Flow);
 
@@ -777,15 +788,22 @@ private:
   [[nodiscard]] ConditionFragment
   buildAtomicCondition(ast::AstNodeId Node,
                        const std::vector<ast::AstNodeId> &ControlChildren) {
-    const CfgNodeId Condition = addAstNode(
-        CfgNodeKind::Condition, Node, Ast.node(Node).Payload.Display.Label);
-    if (ControlChildren.empty())
-      return ConditionFragment{Condition, {Condition}, {Condition}};
-
-    FlowFragment Prefix =
-        buildControlExpressionsInAstOrder(ControlChildren, Node);
-    connect(Prefix.Exits, Condition);
-    return ConditionFragment{Prefix.Entry, {Condition}, {Condition}};
+    const ast::AstNode &Payload = Ast.node(Node).Payload;
+    const bool DoesNotReturn = Payload.Metadata.DoesNotReturn;
+    const CfgNodeId Condition =
+        DoesNotReturn
+            ? makeOperation(Node).Entry
+            : addAstNode(CfgNodeKind::Condition, Node, Payload.Display.Label);
+    CfgNodeId ConditionEntry = Condition;
+    if (!ControlChildren.empty()) {
+      FlowFragment Prefix =
+          buildControlExpressionsInAstOrder(ControlChildren, Node);
+      connect(Prefix.Exits, Condition);
+      ConditionEntry = Prefix.Entry;
+    }
+    if (DoesNotReturn)
+      return ConditionFragment{ConditionEntry, {}, {}};
+    return ConditionFragment{ConditionEntry, {Condition}, {Condition}};
   }
 
   [[nodiscard]] std::vector<ast::AstNodeId>
@@ -1000,6 +1018,35 @@ private:
                         {{After}}};
   }
 
+  [[nodiscard]] FlowFragment buildRangeElement(ast::AstNodeId Declaration,
+                                               bool MayThrow) {
+    ast::AstNodeId Candidate = Declaration;
+    if (Ast.node(Declaration).Payload.Kind ==
+        ast::AstNodeKind::DeclarationStatement) {
+      const auto Declarations =
+          children(Declaration, ast::AstEdgeRole::Declaration);
+      if (Declarations.size() == 1)
+        Candidate = Declarations.front();
+    }
+    const ast::AstNode &Variable = Ast.node(Candidate).Payload;
+    if (Variable.Kind == ast::AstNodeKind::VariableDeclaration &&
+        !child(Candidate, ast::AstEdgeRole::Initializer)) {
+      const CfgNodeId Read = addSemanticNode(
+          CfgNodeKind::Operation, Candidate,
+          Variable.Metadata.Name
+              ? "Bind " + *Variable.Metadata.Name + " from *iterator"
+              : "Read *iterator",
+          MayThrow || Variable.Metadata.MayThrow);
+      return FlowFragment{Read, {{Read}}};
+    }
+
+    const CfgNodeId Read = addSemanticNode(CfgNodeKind::Operation, Declaration,
+                                           "Read *iterator", MayThrow);
+    FlowFragment Binding = buildNode(Declaration);
+    addEdge(Read, Binding.Entry, CfgEdgeKind::Flow, Declaration);
+    return FlowFragment{Read, std::move(Binding.Exits)};
+  }
+
   [[nodiscard]] FlowFragment buildRangeFor(ast::AstNodeId Node) {
     const ast::RangeForSemantics Semantics =
         Ast.node(Node).Payload.Metadata.RangeFor.value_or(
@@ -1024,21 +1071,32 @@ private:
       fail(CfgBuildErrorCode::InvalidAst, Node,
            "range-for statement is missing a required component");
 
-    FlowFragment Range = buildExpression(*RangeNode);
-    const CfgNodeId Initialize =
-        addSemanticNode(CfgNodeKind::Operation, Node, "initialize range",
-                        Semantics.InitializationMayThrow);
+    const ast::AstNode &Range = Ast.node(*RangeNode).Payload;
+    const bool IsNamedRange =
+        Range.Kind == ast::AstNodeKind::DeclarationReferenceExpression &&
+        Range.Metadata.Name && !containsControlExpression(*RangeNode);
+    const std::string RangeName = IsNamedRange ? *Range.Metadata.Name : "range";
+    const CfgNodeId Initialize = addSemanticNode(
+        CfgNodeKind::Operation, Node,
+        (Semantics.UsesArray ? "Start array " : "Get begin/end of ") +
+            RangeName,
+        Semantics.InitializationMayThrow);
+    CfgNodeId RangeEntry = Initialize;
+    if (!IsNamedRange) {
+      FlowFragment RangeValue = buildExpression(*RangeNode);
+      connect(RangeValue.Exits, Initialize);
+      RangeEntry = RangeValue.Entry;
+    }
+
     const CfgNodeId Condition =
-        addSemanticNode(CfgNodeKind::Condition, Node, "range has next",
+        addSemanticNode(CfgNodeKind::Condition, Node, "iterator != end?",
                         Semantics.ConditionMayThrow);
     const CfgNodeId After =
         addSyntheticNode(CfgNodeKind::Anchor, "after range-for");
-    FlowFragment LoopVariable = buildNode(*LoopVariableNode);
-    const CfgNodeId ReadElement =
-        addSemanticNode(CfgNodeKind::Operation, Node, "read range element",
-                        Semantics.ElementMayThrow);
+    FlowFragment Element =
+        buildRangeElement(*LoopVariableNode, Semantics.ElementMayThrow);
     const CfgNodeId Increment =
-        addSemanticNode(CfgNodeKind::Operation, Node, "advance range",
+        addSemanticNode(CfgNodeKind::Operation, Node, "++iterator",
                         Semantics.IncrementMayThrow);
 
     BreakTargets.push_back(After);
@@ -1047,17 +1105,15 @@ private:
     ContinueTargets.pop_back();
     BreakTargets.pop_back();
 
-    connect(Range.Exits, Initialize);
     addEdge(Initialize, Condition, CfgEdgeKind::Flow, Node);
-    addEdge(Condition, ReadElement, CfgEdgeKind::TrueBranch, Node);
+    addEdge(Condition, Element.Entry, CfgEdgeKind::TrueBranch, Node);
     addEdge(Condition, After, CfgEdgeKind::FalseBranch, Node);
-    addEdge(ReadElement, LoopVariable.Entry, CfgEdgeKind::Flow, Node);
-    connect(LoopVariable.Exits, Body.Entry);
+    connect(Element.Exits, Body.Entry);
     connect(Body.Exits, Increment);
     addEdge(Increment, Condition, CfgEdgeKind::Flow, Node);
     if (Initializer)
-      connect(Initializer->Exits, Range.Entry);
-    return FlowFragment{Initializer ? Initializer->Entry : Range.Entry,
+      connect(Initializer->Exits, RangeEntry);
+    return FlowFragment{Initializer ? Initializer->Entry : RangeEntry,
                         {{After}}};
   }
 

@@ -348,8 +348,56 @@ body,
     fill: transparent;
 }
 
+.graph-canvas .cdg-edge {
+    pointer-events: none;
+}
+
+.graph-canvas[data-graph-layer="CFG"] .cdg-edge,
+.graph-canvas[data-graph-layer="CDG"] .cfg-edge,
+.graph-canvas[data-dependency-display="none"] .cdg-edge,
+.graph-canvas[data-dependency-display="selected"]
+    .cdg-edge:not(.dependency-related) {
+    visibility: hidden;
+}
+
+.graph-canvas[data-graph-layer="Both"]:not([data-dependency-display="none"])
+    .cfg-edge {
+    opacity: 0.45;
+}
+
+.graph-canvas[data-graph-layer="Both"]:not([data-dependency-display="none"])
+    .cfg-edge:is(.dependency-related, :hover, :focus-visible) {
+    opacity: 1;
+}
+
+.graph-canvas [data-dependency-selectable] {
+    cursor: pointer;
+}
+
+.graph-canvas .dependency-hit-area {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 12px;
+    vector-effect: non-scaling-stroke;
+    pointer-events: stroke;
+}
+
+.graph-canvas
+    .node:is(.dependency-related, :focus-visible)
+    > :is(ellipse, path, polygon),
+.graph-canvas
+    .cfg-edge:is(.dependency-related, :focus-visible)
+    > path:not(.dependency-hit-area),
+.graph-canvas
+    .cfg-edge[data-dependency-selectable]:hover
+    > path:not(.dependency-hit-area) {
+    stroke: var(--fg-accent);
+    stroke-width: 2px;
+}
+
 .graph-controls {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
@@ -358,6 +406,15 @@ body,
     border-bottom: 1px solid var(--border);
     overflow-x: auto;
     background: var(--bg-toolbar);
+}
+
+.graph-layer-controls {
+    display: flex;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    gap: 4px;
+    max-width: 100%;
+    margin-right: auto;
 }
 
 .graph-controls button {
@@ -376,6 +433,12 @@ body,
 .graph-controls button:hover:not(:disabled) {
     border-color: var(--border);
     background: var(--bg-hover);
+}
+
+.graph-layer-controls button[aria-pressed="true"] {
+    border-color: var(--border);
+    color: var(--fg-accent);
+    background: var(--bg-panel);
 }
 
 .graph-controls button:disabled {

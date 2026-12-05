@@ -16,3 +16,11 @@ int afterNoreturnCall() {
   terminateAnalysis();
   return 0;
 }
+
+[[noreturn]] bool stopWithoutThrowing() noexcept;
+
+int noreturnCondition() {
+  if (stopWithoutThrowing())
+    return 1;
+  return 0;
+}

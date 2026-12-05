@@ -70,7 +70,7 @@ export function useAnalysisGraph() {
                 );
                 if (requestRef.current !== request) return;
                 setRequestStatus("idle");
-                render(dot);
+                render(dot, kind);
             } catch (cause) {
                 if (request.signal.aborted) return;
                 setRequestStatus("idle");

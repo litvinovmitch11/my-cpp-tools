@@ -13,12 +13,12 @@ digraph CFG {
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f0_n2 [label="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A"];
-    f0_n3 [label="return", fillcolor="#4A3B16"];
+    f0_n3 [label="return -1", fillcolor="#4A3B16"];
     f0_n4 [label="UnaryOperator -", fillcolor="#1E3A5F"];
     f0_n5 [label="BinaryOperator ==", shape="diamond", style="filled", fillcolor="#1F4D3A"];
-    f0_n6 [label="return", fillcolor="#4A3B16"];
+    f0_n6 [label="return 0", fillcolor="#4A3B16"];
     f0_n7 [label="IntegerLiteral 0", fillcolor="#1E3A5F"];
-    f0_n8 [label="return", fillcolor="#4A3B16"];
+    f0_n8 [label="return 1", fillcolor="#4A3B16"];
     f0_n9 [label="IntegerLiteral 1", fillcolor="#1E3A5F"];
     f0_n3 -> f0_n1;
     f0_n4 -> f0_n3;
@@ -49,7 +49,7 @@ digraph CFG {
     f1_n8 [label="UnaryOperator ++", fillcolor="#1E3A5F"];
     f1_n9 [label="BinaryOperator ==", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f1_n10 [label="continue", fillcolor="#4A3B16"];
-    f1_n11 [label="CompoundAssignOperator +=", fillcolor="#1E3A5F"];
+    f1_n11 [label="Result += Index", fillcolor="#1E3A5F"];
     f1_n12 [label="BinaryOperator >", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f1_n13 [label="after while", shape="ellipse", style="filled", fillcolor="transparent"];
     f1_n14 [label="UnaryOperator --", fillcolor="#1E3A5F"];
@@ -59,11 +59,11 @@ digraph CFG {
     f1_n18 [label="switch ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f1_n19 [label="after switch", shape="ellipse", style="filled", fillcolor="transparent"];
     f1_n20 [label="case 10", shape="ellipse", style="filled", fillcolor="transparent"];
-    f1_n21 [label="return", fillcolor="#4A3B16"];
+    f1_n21 [label="return Result", fillcolor="#4A3B16"];
     f1_n22 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f1_n23 [label="default", shape="ellipse", style="filled", fillcolor="transparent"];
     f1_n24 [label="break", fillcolor="#4A3B16"];
-    f1_n25 [label="return", fillcolor="#4A3B16"];
+    f1_n25 [label="return 0", fillcolor="#4A3B16"];
     f1_n26 [label="IntegerLiteral 0", fillcolor="#1E3A5F"];
     f1_n3 -> f1_n2;
     f1_n5 -> f1_n4;

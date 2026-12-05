@@ -16,11 +16,11 @@ digraph CFG {
     f0_n3 [label="IntegerLiteral 0", fillcolor="#1E3A5F"];
     f0_n4 [label="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n5 [label="goto done", fillcolor="#4A3B16"];
-    f0_n6 [label="return", fillcolor="#4A3B16"];
+    f0_n6 [label="return 1", fillcolor="#4A3B16"];
     f0_n7 [label="IntegerLiteral 1", fillcolor="#1E3A5F"];
     f0_n8 [label="BinaryOperator =", fillcolor="#1E3A5F", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
     f0_n9 [label="done:", shape="ellipse", style="filled", fillcolor="transparent"];
-    f0_n10 [label="return", fillcolor="#4A3B16"];
+    f0_n10 [label="return Dead", fillcolor="#4A3B16"];
     f0_n11 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f0_n3 -> f0_n2;
     f0_n4 -> f0_n5 [label="true"];
@@ -44,11 +44,32 @@ digraph CFG {
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f1_n2 [label="CallExpr terminateAnalysis", fillcolor="#1E3A5F"];
-    f1_n3 [label="return", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
-    f1_n4 [label="IntegerLiteral 0", fillcolor="#1E3A5F", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
-    f1_n2 -> f1_n1 [label="throws"];
-    f1_n3 -> f1_n1 [style="dashed", color="#D4D4D4"];
-    f1_n4 -> f1_n3 [style="dashed", color="#D4D4D4"];
+    f1_n3 [label="No return", shape="oval", style="filled", fillcolor="#4A3B16"];
+    f1_n4 [label="return 0", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
+    f1_n5 [label="IntegerLiteral 0", fillcolor="#1E3A5F", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
+    f1_n2 -> f1_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
+    f1_n2 -> f1_n3 [label="no return"];
+    f1_n4 -> f1_n1 [style="dashed", color="#D4D4D4"];
+    f1_n5 -> f1_n4 [style="dashed", color="#D4D4D4"];
     f1_n0 -> f1_n2;
+  }
+  subgraph cluster_2 {
+    label="noreturnCondition : int (void)";
+    color="#4B5563";
+    fontcolor="#D4D4D4";
+    style="rounded";
+    margin="12";
+    f2_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
+    f2_n1 [label="Exit", shape="oval", style="dashed,filled", fillcolor="#1E3A5F", color="#D4D4D4", fontcolor="#D4D4D4"];
+    f2_n2 [label="CallExpr stopWithoutThrowing", fillcolor="#1E3A5F"];
+    f2_n3 [label="return 1", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
+    f2_n4 [label="IntegerLiteral 1", fillcolor="#1E3A5F", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
+    f2_n5 [label="return 0", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
+    f2_n6 [label="IntegerLiteral 0", fillcolor="#1E3A5F", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4"];
+    f2_n3 -> f2_n1 [style="dashed", color="#D4D4D4"];
+    f2_n4 -> f2_n3 [style="dashed", color="#D4D4D4"];
+    f2_n5 -> f2_n1 [style="dashed", color="#D4D4D4"];
+    f2_n6 -> f2_n5 [style="dashed", color="#D4D4D4"];
+    f2_n0 -> f2_n2;
   }
 }

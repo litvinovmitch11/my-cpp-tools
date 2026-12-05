@@ -13,11 +13,11 @@ digraph CFG {
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f0_n2 [label="BinaryOperator >", shape="diamond", style="filled", fillcolor="#1F4D3A"];
-    f0_n3 [label="return", fillcolor="#4A3B16"];
+    f0_n3 [label="return Left < Right ? Right : Left", fillcolor="#4A3B16"];
     f0_n4 [label="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n5 [label="DeclRefExpr Right", fillcolor="#1E3A5F"];
     f0_n6 [label="DeclRefExpr Left", fillcolor="#1E3A5F"];
-    f0_n7 [label="return", fillcolor="#4A3B16"];
+    f0_n7 [label="return Left", fillcolor="#4A3B16"];
     f0_n8 [label="DeclRefExpr Left", fillcolor="#1E3A5F"];
     f0_n3 -> f0_n1;
     f0_n4 -> f0_n5 [label="true"];
@@ -38,8 +38,8 @@ digraph CFG {
     margin="12";
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f1_n2 [label="CompoundAssignOperator +=", fillcolor="#1E3A5F"];
-    f1_n3 [label="return", fillcolor="#4A3B16"];
+    f1_n2 [label="Value += Amount", fillcolor="#1E3A5F"];
+    f1_n3 [label="return Value", fillcolor="#4A3B16"];
     f1_n4 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f1_n3 -> f1_n1;
     f1_n4 -> f1_n3;

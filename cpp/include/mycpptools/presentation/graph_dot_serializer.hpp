@@ -18,6 +18,8 @@ struct DotPalette {
   std::string PrimaryNodeColor;
   std::string SecondaryNodeColor;
   std::string AccentNodeColor;
+  std::string DependenceEdgeColor;
+  std::string ExceptionalDependenceEdgeColor;
 };
 
 [[nodiscard]] DotPalette makeDarkDotPalette();
@@ -35,9 +37,9 @@ public:
   writeCfg(std::ostream &Output,
            const cfg::FunctionCfgGraphs &FunctionGraphs) const;
 
-  [[nodiscard]] bool
-  writeCdg(std::ostream &Output,
-           const cdg::FunctionCdgGraphs &FunctionGraphs) const;
+  [[nodiscard]] bool writeCdg(std::ostream &Output,
+                              const cfg::FunctionCfgGraphs &CfgGraphs,
+                              const cdg::FunctionCdgGraphs &CdgGraphs) const;
 
 private:
   DotPalette Palette;

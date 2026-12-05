@@ -18,6 +18,7 @@ enum class CdgNodeKind {
   Predicate,
   Transfer,
   Anchor,
+  NoReturn,
 };
 
 enum class CdgEdgeKind {

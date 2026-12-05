@@ -510,6 +510,55 @@ static void makesCodeAfterNoreturnCallUnreachable() {
   MYCPPTOOLS_EXPECT_TRUE(DeadReturnIsUnreachable);
 }
 
+static void preservesThrowingNoreturnOutcomesInACondition() {
+  AstFixture Fixture;
+  ast::AstNodeMetadata CallMetadata;
+  CallMetadata.DoesNotReturn = true;
+  CallMetadata.MayThrow = true;
+  const auto Body = Fixture.add(ast::AstNodeKind::CompoundStatement, "body");
+  const auto If = Fixture.add(ast::AstNodeKind::IfStatement, "if");
+  const auto Call =
+      Fixture.add(ast::AstNodeKind::CallExpression, "stop", CallMetadata);
+  const auto Then = Fixture.add(ast::AstNodeKind::ReturnStatement, "then");
+  const auto After = Fixture.add(ast::AstNodeKind::ReturnStatement, "after");
+  Fixture.attach(Fixture.root(), Body, ast::AstEdgeRole::Body);
+  Fixture.attach(Body, If);
+  Fixture.attach(If, Call, ast::AstEdgeRole::Condition);
+  Fixture.attach(If, Then, ast::AstEdgeRole::ThenBranch);
+  Fixture.attach(Body, After);
+
+  auto Result = cfg::buildFunctionCfgGraph(Fixture.finish());
+  const auto &Cfg = expectGraph(Result);
+  const auto &Graph = Cfg.graph();
+  const auto CallNode =
+      Graph.edge(Graph.outgoingEdges(Cfg.entry()).front()).Target;
+  MYCPPTOOLS_EXPECT_EQ(Graph.node(CallNode).Payload.Kind,
+                       cfg::CfgNodeKind::Operation);
+  MYCPPTOOLS_EXPECT_EQ(Graph.node(CallNode).Payload.Metadata.AstOrigin,
+                       std::optional<ast::AstNodeId>(Call));
+  MYCPPTOOLS_EXPECT_EQ(Graph.outgoingEdges(CallNode).size(), 2U);
+  bool Throws = false;
+  bool Stops = false;
+  for (const auto EdgeId : Graph.outgoingEdges(CallNode)) {
+    const auto &Edge = Graph.edge(EdgeId);
+    Throws =
+        Throws || (Edge.Payload.Kind == cfg::CfgEdgeKind::ExceptionBranch &&
+                   Edge.Target == Cfg.exit());
+    Stops = Stops || (Edge.Payload.Kind == cfg::CfgEdgeKind::NoReturn &&
+                      Graph.node(Edge.Target).Payload.Kind ==
+                          cfg::CfgNodeKind::NoReturn &&
+                      Graph.outgoingEdges(Edge.Target).empty());
+  }
+  MYCPPTOOLS_EXPECT_TRUE(Throws);
+  MYCPPTOOLS_EXPECT_TRUE(Stops);
+
+  const auto Reachable = cfg::computeReachableNodes(Cfg);
+  for (const auto &Node : Graph.nodes())
+    if (Node.Payload.Metadata.AstOrigin == Then ||
+        Node.Payload.Metadata.AstOrigin == After)
+      MYCPPTOOLS_EXPECT_TRUE(!Reachable[Node.Id.value()]);
+}
+
 static void routesRangeProtocolExceptionsToHandler() {
   AstFixture Fixture;
   const ast::AstNodeId Body =
@@ -555,8 +604,8 @@ static void routesRangeProtocolExceptionsToHandler() {
         Cfg.graph().node(Edge.Source).Payload.Display.Label;
     const std::string &Target =
         Cfg.graph().node(Edge.Target).Payload.Display.Label;
-    if ((Source == "initialize range" || Source == "range has next" ||
-         Source == "read range element" || Source == "advance range") &&
+    if ((Source == "Get begin/end of range" || Source == "iterator != end?" ||
+         Source == "Read *iterator" || Source == "++iterator") &&
         Target == "exception dispatch" &&
         Edge.Payload.Kind == cfg::CfgEdgeKind::ExceptionBranch)
       ++RangeExceptionEdges;
@@ -588,6 +637,8 @@ int main() {
       {"reports an unresolved goto target", reportsUnresolvedGotoTarget},
       {"makes code after a noreturn call unreachable",
        makesCodeAfterNoreturnCallUnreachable},
+      {"preserves throwing noreturn outcomes in a condition",
+       preservesThrowingNoreturnOutcomesInACondition},
       {"routes range protocol exceptions to the nearest handler",
        routesRangeProtocolExceptionsToHandler},
   });

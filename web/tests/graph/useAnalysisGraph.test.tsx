@@ -61,7 +61,7 @@ describe("useAnalysisGraph", () => {
 
         request.resolve(dot);
         await waitFor(() => expect(result.current.status).toBe("ready"));
-        expect(mocks.render).toHaveBeenCalledWith(dot);
+        expect(mocks.render).toHaveBeenCalledWith(dot, kind);
     });
 
     it("exposes structured backend diagnostics", async () => {
@@ -120,7 +120,10 @@ describe("useAnalysisGraph", () => {
 
         second.resolve("digraph current {}");
         await waitFor(() =>
-            expect(mocks.render).toHaveBeenCalledWith("digraph current {}"),
+            expect(mocks.render).toHaveBeenCalledWith(
+                "digraph current {}",
+                "ast",
+            ),
         );
     });
 

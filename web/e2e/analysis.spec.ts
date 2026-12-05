@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 test("builds and renders an AST by default", async ({ page }) => {
@@ -118,6 +119,144 @@ test("switches between graph kinds without retaining the old graph", async ({
     await expect(cdgGraph).toContainText("Exit");
     await expect(cdgGraph).toContainText("true");
     await expect(cdgGraph).toContainText("false");
+});
+
+test("changes CDG layers without rebuilding or moving the focused CFG", async ({
+    page,
+}) => {
+    await page.goto("/");
+    await setEditorCode(
+        page,
+        "int choose(int value) { if (value > 0) return 1; return 0; } int zero() { return 0; }",
+    );
+
+    const analysis = page.getByTestId("analysis-graph");
+    const svg = analysis.locator("svg");
+    const nodePositions = () =>
+        svg.locator("g.node").evaluateAll((nodes) =>
+            nodes
+                .map((node) => {
+                    const text = node.querySelector("text");
+                    return [
+                        node.querySelector("title")?.textContent,
+                        text?.getAttribute("x"),
+                        text?.getAttribute("y"),
+                    ];
+                })
+                .sort(),
+        );
+
+    await page.getByRole("radio", { name: "CFG" }).check();
+    await page.getByRole("button", { name: "Build CFG" }).click();
+    await expect(svg.locator("g.cluster")).toHaveCount(2);
+    const cfgPositions = await nodePositions();
+    const cfgViewBox = await svg.getAttribute("viewBox");
+
+    await page.getByRole("radio", { name: "CDG" }).check();
+    await page.getByRole("button", { name: "Build CDG" }).click();
+    const layerControls = analysis.getByRole("group", { name: "Graph layers" });
+    await expect(
+        layerControls.getByRole("button", { name: "Both" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    const dependencyEdges = svg.locator("g.cdg-edge");
+    await expect(dependencyEdges.first()).toBeHidden();
+    await layerControls
+        .getByRole("button", { name: "Show all dependencies" })
+        .click();
+    await expect(dependencyEdges.first()).toBeVisible();
+    expect(await nodePositions()).toEqual(cfgPositions);
+    await expect(svg).toHaveAttribute("viewBox", cfgViewBox!);
+
+    const focus = analysis.getByRole("combobox", {
+        name: "Focused function graph",
+    });
+    await focus.selectOption("0");
+    const focusedViewBox = await svg.getAttribute("viewBox");
+    expect(focusedViewBox).not.toBe(cfgViewBox);
+    await svg.evaluate((element) =>
+        element.setAttribute("data-existing-graph", "true"),
+    );
+    let analysisRequests = 0;
+    page.on("request", (request) => {
+        if (request.method() === "POST" && request.url().includes("/api/v1/")) {
+            analysisRequests += 1;
+        }
+    });
+
+    await layerControls.getByRole("button", { name: "CFG" }).click();
+    await expect(svg.locator("g.cdg-edge").first()).toBeHidden();
+    const branch = svg.getByRole("button", {
+        name: "Show dependent nodes: true",
+        exact: true,
+    });
+    const hitPosition = await branch
+        .locator(".dependency-hit-area")
+        .evaluate((element) => {
+            const path = element as SVGPathElement;
+            const matrix = path.getScreenCTM()!;
+            const middle = path.getTotalLength() / 2;
+            const point = path.getPointAtLength(middle).matrixTransform(matrix);
+            const next = path
+                .getPointAtLength(middle + 1)
+                .matrixTransform(matrix);
+            const dx = next.x - point.x;
+            const dy = next.y - point.y;
+            const length = Math.hypot(dx, dy);
+            return {
+                x: point.x - (3 * dy) / length,
+                y: point.y + (3 * dx) / length,
+            };
+        });
+    await page.mouse.click(hitPosition.x, hitPosition.y);
+    await expect(branch).toHaveAttribute("aria-pressed", "true");
+
+    await layerControls.getByRole("button", { name: "CDG" }).click();
+    await expect(svg.locator("g.cfg-edge").first()).toBeHidden();
+    await expect(
+        svg.locator("g.cdg-edge.dependency-related").first(),
+    ).toBeVisible();
+    await layerControls.getByRole("button", { name: "Both" }).click();
+    await expect(svg.locator("g.cfg-edge").first()).toBeVisible();
+    await layerControls
+        .getByRole("button", { name: "Clear selection" })
+        .click();
+    await expect(dependencyEdges.first()).toBeHidden();
+    await expect(svg).toHaveAttribute("viewBox", focusedViewBox!);
+    await expect(svg).toHaveAttribute("data-existing-graph", "true");
+    await expect(focus).toHaveValue("0");
+    expect(await nodePositions()).toEqual(cfgPositions);
+    expect(analysisRequests).toBe(0);
+});
+
+test("keeps range-for labels readable until fitting the whole graph", async ({
+    page,
+}) => {
+    await page.goto("/");
+    await setEditorCode(
+        page,
+        readFileSync(resolve("../cpp/examples/range_for.cpp"), "utf8"),
+    );
+    await page.getByRole("radio", { name: "CFG" }).check();
+    await page.getByRole("button", { name: "Build CFG" }).click();
+
+    const graph = page.getByTestId("analysis-graph");
+    const viewport = graph.getByTestId("graph-viewport");
+    const binding = graph.getByText("Bind Value from *iterator", {
+        exact: true,
+    });
+    await expect(binding).toHaveCount(2);
+    await expect(graph.getByText("throws", { exact: true })).toHaveCount(4);
+    const scrolls = () =>
+        viewport.evaluate((pane) => pane.scrollHeight > pane.clientHeight);
+    const labelHeight = () =>
+        binding
+            .first()
+            .evaluate((label) => label.getBoundingClientRect().height);
+    await expect.poll(scrolls).toBe(true);
+    const readableHeight = await labelHeight();
+    await graph.getByRole("button", { name: "Fit", exact: true }).click();
+    await expect.poll(scrolls).toBe(false);
+    expect(await labelHeight()).toBeLessThan(readableHeight);
 });
 
 for (const kind of ["AST", "CFG", "CDG"] as const) {
