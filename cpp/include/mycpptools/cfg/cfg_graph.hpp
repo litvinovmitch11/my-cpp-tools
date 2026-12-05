@@ -18,6 +18,7 @@ enum class CfgNodeKind {
   Condition,
   Transfer,
   Anchor,
+  NoReturn,
 };
 
 enum class CfgTransferKind {
@@ -42,6 +43,7 @@ enum class CfgEdgeKind {
   Fallthrough,
   Suspend,
   Resume,
+  NoReturn,
 };
 
 [[nodiscard]] std::string_view toString(CfgNodeKind Kind) noexcept;

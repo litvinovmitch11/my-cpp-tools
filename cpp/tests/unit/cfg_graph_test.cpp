@@ -206,7 +206,7 @@ static void rejectsMalformedOperationSuccessors() {
     Fixture.connect(Fixture.Subject, Fixture.Exit, cfg::CfgEdgeKind::Flow);
     Fixture.connect(Fixture.Subject, Fixture.Exit, cfg::CfgEdgeKind::Flow);
     Fixture.expectInvalid(
-        "function CFG operation has multiple flow successors");
+        "function CFG operation has multiple non-exceptional successors");
   }
   {
     CfgFixture Fixture(cfg::CfgNodeKind::Operation);

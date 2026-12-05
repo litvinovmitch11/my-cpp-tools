@@ -21,7 +21,7 @@ digraph CFG {
     f0_n8 [label="UnaryOperator ++", fillcolor="#1E3A5F"];
     f0_n9 [label="BinaryOperator ==", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n10 [label="continue", fillcolor="#4A3B16"];
-    f0_n11 [label="CompoundAssignOperator +=", fillcolor="#1E3A5F"];
+    f0_n11 [label="Result += Index", fillcolor="#1E3A5F"];
     f0_n12 [label="BinaryOperator >", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n13 [label="after while", shape="ellipse", style="filled", fillcolor="transparent"];
     f0_n14 [label="UnaryOperator --", fillcolor="#1E3A5F"];
@@ -30,16 +30,14 @@ digraph CFG {
     f0_n17 [label="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n18 [label="after do", shape="ellipse", style="filled", fillcolor="transparent"];
     f0_n19 [label="UnaryOperator ++", fillcolor="#1E3A5F"];
-    f0_n20 [label="DeclRefExpr Values", fillcolor="#1E3A5F"];
-    f0_n21 [label="initialize range", fillcolor="#1E3A5F"];
-    f0_n22 [label="range has next", shape="diamond", style="filled", fillcolor="#1F4D3A"];
-    f0_n23 [label="after range-for", shape="ellipse", style="filled", fillcolor="transparent"];
-    f0_n24 [label="Var Value", fillcolor="#1E3A5F"];
-    f0_n25 [label="read range element", fillcolor="#1E3A5F"];
-    f0_n26 [label="advance range", fillcolor="#1E3A5F"];
-    f0_n27 [label="CompoundAssignOperator +=", fillcolor="#1E3A5F"];
-    f0_n28 [label="return", fillcolor="#4A3B16"];
-    f0_n29 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
+    f0_n20 [label="Start array Values", fillcolor="#1E3A5F"];
+    f0_n21 [label="iterator != end?", shape="diamond", style="filled", fillcolor="#1F4D3A"];
+    f0_n22 [label="after range-for", shape="ellipse", style="filled", fillcolor="transparent"];
+    f0_n23 [label="Bind Value from *iterator", fillcolor="#1E3A5F"];
+    f0_n24 [label="++iterator", fillcolor="#1E3A5F"];
+    f0_n25 [label="Result += Value", fillcolor="#1E3A5F"];
+    f0_n26 [label="return Result", fillcolor="#4A3B16"];
+    f0_n27 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f0_n3 -> f0_n2;
     f0_n5 -> f0_n4;
     f0_n10 -> f0_n8;
@@ -63,17 +61,15 @@ digraph CFG {
     f0_n17 -> f0_n18 [label="false"];
     f0_n13 -> f0_n19;
     f0_n20 -> f0_n21;
-    f0_n21 -> f0_n22;
-    f0_n22 -> f0_n25 [label="true"];
-    f0_n22 -> f0_n23 [label="false"];
+    f0_n21 -> f0_n23 [label="true"];
+    f0_n21 -> f0_n22 [label="false"];
+    f0_n23 -> f0_n25;
     f0_n25 -> f0_n24;
-    f0_n24 -> f0_n27;
-    f0_n27 -> f0_n26;
-    f0_n26 -> f0_n22;
+    f0_n24 -> f0_n21;
     f0_n18 -> f0_n20;
-    f0_n28 -> f0_n1;
-    f0_n29 -> f0_n28;
-    f0_n23 -> f0_n29;
+    f0_n26 -> f0_n1;
+    f0_n27 -> f0_n26;
+    f0_n22 -> f0_n27;
     f0_n0 -> f0_n3;
   }
 }

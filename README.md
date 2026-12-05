@@ -83,6 +83,12 @@ together. Use
 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> to build a graph.
 For a multi-function result, double-click a function graph to focus it and
 press <kbd>Escape</kbd> or select **Fit** to restore the complete view.
+Large graphs keep their text at a readable scale and can be scrolled.
+**Fit** shrinks the full result to the pane.
+In a CDG result, select a CFG branch to show its dependents, or select a
+dependent node to show its controllers. Use **Show all dependencies** to
+display the complete dependence layer. **CFG**, **CDG**, and **Both** control
+which edge layers are available in the current view.
 
 Configuration is environment-based. See [`.env.example`](.env.example) for all
 supported local settings; it contains no secrets. `HTTP_ADDRESS` accepts only

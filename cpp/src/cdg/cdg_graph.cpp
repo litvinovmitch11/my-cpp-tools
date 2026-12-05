@@ -103,6 +103,8 @@ std::string_view toString(CdgNodeKind Kind) noexcept {
     return "transfer";
   case CdgNodeKind::Anchor:
     return "anchor";
+  case CdgNodeKind::NoReturn:
+    return "no return";
   }
   return "unknown CDG node";
 }
@@ -131,6 +133,8 @@ CdgNodeKind toCdgNodeKind(cfg::CfgNodeKind Kind) noexcept {
     return CdgNodeKind::Transfer;
   case cfg::CfgNodeKind::Anchor:
     return CdgNodeKind::Anchor;
+  case cfg::CfgNodeKind::NoReturn:
+    return CdgNodeKind::NoReturn;
   }
   return CdgNodeKind::Operation;
 }

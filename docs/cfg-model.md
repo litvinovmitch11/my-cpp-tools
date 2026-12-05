@@ -48,6 +48,7 @@ CFG nodes have these project-owned kinds:
 | `Condition` | a Boolean, switch, exception, or assembly decision |
 | `Transfer` | an explicit non-local transfer inside the function |
 | `Anchor` | a structural target for an empty region, label, join, or suspension point |
+| `NoReturn` | a terminal for the outcome where a potentially throwing call never returns or unwinds to the caller |
 
 Transfer metadata distinguishes `return`, `break`, `continue`, direct and
 indirect `goto`, `throw`, and `co_return`.
@@ -55,15 +56,17 @@ indirect `goto`, `throw`, and `co_return`.
 Edges distinguish normal flow, true and false branches, switch cases and
 default, exceptions, indirect and assembly branches, assembly fallthrough, and
 coroutine suspend and resume flow. Switch and label-target edges retain their
-source spelling for DOT labels. A potentially throwing operation may have one
-normal successor and one exceptional successor. An indirect-goto transfer may
-have several target successors; other transfer nodes have one successor.
+source spelling for DOT labels. An operation may have one exceptional
+successor and either a flow successor or a no-return successor. An
+indirect-goto transfer may have several target successors. Other transfer
+nodes have one successor.
 
 Nodes may retain their originating AST node ID and source range so later
 analyses can relate CFG results to source without borrowing compiler state.
 The graph also retains unreachable nodes. `computeReachableNodes` derives
-reachability from `Entry`; DOT renders unreachable nodes and their outgoing
-edges with a dashed muted style.
+reachability from `Entry`. DOT renders unreachable nodes and their outgoing
+edges with a dashed muted style. Reachable exception edges use a dashed
+amber stroke.
 
 ## Construction rules
 
@@ -77,7 +80,11 @@ edges with a dashed muted style.
 - Control-flow-transparent expression wrappers, including source parentheses
   and non-executable compiler cleanup wrappers, do not create CFG nodes; their
   single expression child carries the operation or condition.
-- A direct call to a function declared `[[noreturn]]` has no normal successor.
+- A direct call to a function declared `[[noreturn]]` has no normal successor,
+  including when it is used as a condition. A potentially throwing call
+  retains its exceptional successor and a separate `NoReturn` terminal. A
+  call known to be nonthrowing is terminal itself. The terminal abstracts
+  away what the callee does without returning control.
 - `break`, `continue`, direct `goto`, source labels, switch fallthrough, and
   nested loop/switch targets are resolved explicitly.
 - Indirect goto branches to address-taken labels in the function. If the AST
@@ -85,10 +92,17 @@ edges with a dashed muted style.
   a function without any label uses an `unknown` branch to `Exit`.
 - `if`, classic `for`, `while`, `do`/`while`, range-for, and `switch` are built
   directly from semantic AST edge roles.
-- A range-for uses high-level “range has next” and “advance range” operations;
-  it does not depend on Clang's hidden desugaring declarations. High-level
-  range initialization, comparison, element access, and increment retain
-  conservative exceptional flow.
+- A range-for initializes the range once, checks the iterator against the end,
+  reads and binds the element, executes the body, and advances the iterator.
+  The CFG uses these high-level phases. A named range read and a simple loop
+  variable binding are shown with the corresponding phase. Each phase
+  retains its own potential exception edge. Known nonthrowing calls in the
+  protocol contribute no exception edge of their own. Evaluation of their
+  arguments can still throw.
+- Array iteration uses the same cyclic CFG representation. Exact trip counts
+  and termination proofs are outside this model.
+- CFG labels use short source snippets for compound assignments and return
+  statements when those snippets are available.
 - Built-in `&&`, `||`, and `?:` preserve short-circuit control flow. The comma
   operator preserves left-to-right sequencing.
 - When C++ leaves the order of sibling expression evaluation unspecified, the

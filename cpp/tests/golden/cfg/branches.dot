@@ -15,7 +15,7 @@ digraph CFG {
     f0_n2 [label="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n3 [label="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n4 [label="BinaryOperator ==", shape="diamond", style="filled", fillcolor="#1F4D3A"];
-    f0_n5 [label="return", fillcolor="#4A3B16"];
+    f0_n5 [label="return Left", fillcolor="#4A3B16"];
     f0_n6 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f0_n7 [label="Var Result", fillcolor="#1E3A5F"];
     f0_n8 [label="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
@@ -25,7 +25,7 @@ digraph CFG {
     f0_n12 [label="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n13 [label="BinaryOperator >", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n14 [label="CallExpr consume", fillcolor="#1E3A5F"];
-    f0_n15 [label="return", fillcolor="#4A3B16"];
+    f0_n15 [label="return Result", fillcolor="#4A3B16"];
     f0_n16 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f0_n3 -> f0_n4 [label="false"];
     f0_n2 -> f0_n3 [label="true"];
@@ -41,7 +41,7 @@ digraph CFG {
     f0_n2 -> f0_n8 [label="false"];
     f0_n4 -> f0_n8 [label="false"];
     f0_n12 -> f0_n13 [label="true"];
-    f0_n14 -> f0_n1 [label="throws"];
+    f0_n14 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
     f0_n13 -> f0_n14 [label="true"];
     f0_n12 -> f0_n14 [label="false"];
     f0_n13 -> f0_n14 [label="false"];
@@ -59,7 +59,7 @@ digraph CFG {
     margin="12";
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f1_n2 [label="return", fillcolor="#4A3B16"];
+    f1_n2 [label="return combine(First && Second, Third || Fourth)", fillcolor="#4A3B16"];
     f1_n3 [label="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f1_n4 [label="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f1_n5 [label="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
@@ -71,7 +71,7 @@ digraph CFG {
     f1_n4 -> f1_n5 [label="true"];
     f1_n3 -> f1_n5 [label="false"];
     f1_n4 -> f1_n5 [label="false"];
-    f1_n7 -> f1_n1 [label="throws"];
+    f1_n7 -> f1_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
     f1_n5 -> f1_n7 [label="true"];
     f1_n6 -> f1_n7 [label="true"];
     f1_n6 -> f1_n7 [label="false"];

@@ -12,7 +12,7 @@ digraph CFG {
     margin="12";
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f0_n2 [label="return", fillcolor="#4A3B16"];
+    f0_n2 [label="return Value", fillcolor="#4A3B16"];
     f0_n3 [label="DeclRefExpr Value", fillcolor="#1E3A5F"];
     f0_n2 -> f0_n1;
     f0_n3 -> f0_n2;
@@ -26,7 +26,7 @@ digraph CFG {
     margin="12";
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f1_n2 [label="return", fillcolor="#4A3B16"];
+    f1_n2 [label="return Value + 1", fillcolor="#4A3B16"];
     f1_n3 [label="BinaryOperator +", fillcolor="#1E3A5F"];
     f1_n2 -> f1_n1;
     f1_n3 -> f1_n2;
@@ -70,10 +70,10 @@ digraph CFG {
     margin="12";
     f5_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f5_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f5_n2 [label="return", fillcolor="#4A3B16"];
+    f5_n2 [label="return identity(Value)", fillcolor="#4A3B16"];
     f5_n3 [label="CallExpr identity", fillcolor="#1E3A5F"];
     f5_n2 -> f5_n1;
-    f5_n3 -> f5_n1 [label="throws"];
+    f5_n3 -> f5_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
     f5_n3 -> f5_n2;
     f5_n0 -> f5_n3;
   }
@@ -85,10 +85,10 @@ digraph CFG {
     margin="12";
     f6_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f6_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f6_n2 [label="return", fillcolor="#4A3B16"];
+    f6_n2 [label="return identity(Value)", fillcolor="#4A3B16"];
     f6_n3 [label="CallExpr identity", fillcolor="#1E3A5F"];
     f6_n2 -> f6_n1;
-    f6_n3 -> f6_n1 [label="throws"];
+    f6_n3 -> f6_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
     f6_n3 -> f6_n2;
     f6_n0 -> f6_n3;
   }

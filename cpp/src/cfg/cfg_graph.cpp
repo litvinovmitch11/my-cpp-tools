@@ -21,6 +21,7 @@ namespace mycpptools::cfg {
   case CfgEdgeKind::Flow:
   case CfgEdgeKind::IndirectBranch:
   case CfgEdgeKind::Resume:
+  case CfgEdgeKind::NoReturn:
     return false;
   }
   return false;
@@ -59,6 +60,9 @@ static void validateCfgGraph(const CfgGraph &Graph, CfgNodeId Exit) {
           "function CFG entry must have exactly one successor");
     if (Node.Payload.Kind == CfgNodeKind::Exit && !Outgoing.empty())
       throw std::invalid_argument("function CFG exit must have no successors");
+    if (Node.Payload.Kind == CfgNodeKind::NoReturn && !Outgoing.empty())
+      throw std::invalid_argument(
+          "function CFG no-return terminal must have no successors");
     if (Node.Payload.Kind == CfgNodeKind::Condition && Outgoing.empty())
       throw std::invalid_argument(
           "function CFG condition must have at least one successor");
@@ -72,7 +76,14 @@ static void validateCfgGraph(const CfgGraph &Graph, CfgNodeId Exit) {
     bool HasLinearSuccessor = false;
     bool HasExceptionalSuccessor = false;
     for (const CfgEdgeId EdgeId : Outgoing) {
-      const CfgEdgeKind Kind = Graph.edge(EdgeId).Payload.Kind;
+      const CfgGraph::Edge &Edge = Graph.edge(EdgeId);
+      const CfgEdgeKind Kind = Edge.Payload.Kind;
+      if (Kind == CfgEdgeKind::NoReturn &&
+          (Node.Payload.Kind != CfgNodeKind::Operation ||
+           Graph.node(Edge.Target).Payload.Kind != CfgNodeKind::NoReturn))
+        throw std::invalid_argument(
+            "function CFG no-return edge must connect an operation to a "
+            "no-return terminal");
       if (Node.Payload.Kind == CfgNodeKind::Condition && !isConditionEdge(Kind))
         throw std::invalid_argument(
             "function CFG condition edges must name their branch");
@@ -81,16 +92,19 @@ static void validateCfgGraph(const CfgGraph &Graph, CfgNodeId Exit) {
         throw std::invalid_argument(
             "function CFG linear nodes must use flow or resume edges");
       if (Node.Payload.Kind == CfgNodeKind::Operation) {
-        if (Kind != CfgEdgeKind::Flow && Kind != CfgEdgeKind::ExceptionBranch)
+        if (Kind != CfgEdgeKind::Flow && Kind != CfgEdgeKind::ExceptionBranch &&
+            Kind != CfgEdgeKind::NoReturn)
           throw std::invalid_argument(
-              "function CFG operations must use flow or exception edges");
-        if (Kind == CfgEdgeKind::Flow && HasLinearSuccessor)
+              "function CFG operations must use flow, exception, or no-return "
+              "edges");
+        if (Kind != CfgEdgeKind::ExceptionBranch && HasLinearSuccessor)
           throw std::invalid_argument(
-              "function CFG operation has multiple flow successors");
+              "function CFG operation has multiple non-exceptional successors");
         if (Kind == CfgEdgeKind::ExceptionBranch && HasExceptionalSuccessor)
           throw std::invalid_argument(
               "function CFG operation has multiple exception successors");
-        HasLinearSuccessor = HasLinearSuccessor || Kind == CfgEdgeKind::Flow;
+        HasLinearSuccessor =
+            HasLinearSuccessor || Kind != CfgEdgeKind::ExceptionBranch;
         HasExceptionalSuccessor =
             HasExceptionalSuccessor || Kind == CfgEdgeKind::ExceptionBranch;
       }
@@ -156,6 +170,8 @@ std::string_view toString(CfgNodeKind Kind) noexcept {
     return "transfer";
   case CfgNodeKind::Anchor:
     return "anchor";
+  case CfgNodeKind::NoReturn:
+    return "no return";
   }
   return "unknown CFG node";
 }
@@ -204,6 +220,8 @@ std::string_view toString(CfgEdgeKind Kind) noexcept {
     return "suspend";
   case CfgEdgeKind::Resume:
     return "resume";
+  case CfgEdgeKind::NoReturn:
+    return "no return";
   }
   return "unknown CFG edge";
 }

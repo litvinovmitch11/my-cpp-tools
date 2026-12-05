@@ -221,6 +221,21 @@ static void rejectsUnknownNodeIds() {
                            std::out_of_range);
 }
 
+static void keepsExitOptionalForThrowingNoreturnCall() {
+  test::CfgTestGraph Builder;
+  const auto Call = Builder.addNode(cfg::CfgNodeKind::Operation, "stop");
+  const auto Terminal =
+      Builder.addNode(cfg::CfgNodeKind::NoReturn, "No return");
+  (void)Builder.connect(Builder.Entry, Call, cfg::CfgEdgeKind::Flow);
+  (void)Builder.connect(Call, Builder.Exit, cfg::CfgEdgeKind::ExceptionBranch);
+  (void)Builder.connect(Call, Terminal, cfg::CfgEdgeKind::NoReturn);
+
+  const auto Relation = cdg::computePostDominators(Builder.finish());
+  MYCPPTOOLS_EXPECT_TRUE(Relation.canReachFunctionExit(Call));
+  MYCPPTOOLS_EXPECT_TRUE(!Relation.postDominates(Builder.Exit, Call));
+  MYCPPTOOLS_EXPECT_TRUE(!Relation.postDominates(Terminal, Call));
+}
+
 int main() {
   return mycpptools::test::runTests({
       {"computes diamond post-dominators", computesDiamondPostDominators},
@@ -230,6 +245,8 @@ int main() {
       {"handles indirect and asm branches", handlesIndirectAndAsmBranches},
       {"analyzes unreachable components", analyzesUnreachableComponents},
       {"separates no-return paths from exit", separatesNoReturnPathsFromExit},
+      {"keeps exit optional for a throwing noreturn call",
+       keepsExitOptionalForThrowingNoreturnCall},
       {"rejects unknown node IDs", rejectsUnknownNodeIds},
   });
 }

@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getZoomDirection } from "../keyboard/zoom";
 import { sanitizeSvg } from "./svg-sanitize";
 import type { LayoutResult } from "./types";
+import {
+    dependencyTarget,
+    graphLayers,
+    useControlDependencies,
+} from "./useControlDependencies";
 
 const minZoom = 1;
 const maxZoom = 8;
@@ -26,28 +31,44 @@ type Props = {
 
 export function GraphView({ result, emptyMessage }: Props) {
     const [zoom, setZoom] = useState(minZoom);
+    const [fitToPane, setFitToPane] = useState(false);
+    const [viewBoxSize, setViewBoxSize] = useState({ width: 0, height: 0 });
     const [regions, setRegions] = useState<GraphRegion[]>([]);
     const [focusedRegion, setFocusedRegion] = useState("all");
     const viewportRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
     const originalViewBoxRef = useRef("");
-    const cleanSvg = useMemo(
-        () => (result ? sanitizeSvg(result.svg) : ""),
+    const cleanMarkup = useMemo(
+        () => ({ __html: result ? sanitizeSvg(result.svg) : "" }),
         [result],
     );
+    const dependencies = result?.dependencies;
+    const {
+        layer,
+        setLayer,
+        selection,
+        setSelection,
+        toggleSelection,
+        showAll,
+        toggleShowAll,
+    } = useControlDependencies(dependencies, canvasRef);
+    const dependencyDisplay = showAll ? "all" : selection ? "selected" : "none";
 
     useEffect(() => {
         setZoom(minZoom);
         setFocusedRegion("all");
+        setFitToPane(false);
 
         const svg = canvasRef.current?.querySelector("svg");
         if (!svg) {
             originalViewBoxRef.current = "";
+            setViewBoxSize(getViewBoxSize(""));
             setRegions([]);
             return;
         }
 
         originalViewBoxRef.current = svg.getAttribute("viewBox") ?? "";
+        setViewBoxSize(getViewBoxSize(originalViewBoxRef.current));
         const nextRegions = Array.from(
             svg.querySelectorAll<SVGGElement>("g.cluster"),
         ).map((cluster, index) => ({
@@ -57,7 +78,7 @@ export function GraphView({ result, emptyMessage }: Props) {
                 `Graph ${index + 1}`,
         }));
         setRegions(nextRegions);
-    }, [cleanSvg, result?.renderId]);
+    }, [cleanMarkup, result?.renderId]);
 
     const changeZoom = useCallback((delta: number) => {
         setZoom((current) =>
@@ -65,7 +86,7 @@ export function GraphView({ result, emptyMessage }: Props) {
         );
     }, []);
 
-    const focusRegion = useCallback((value: string) => {
+    const focusRegion = useCallback((value: string, fit = false) => {
         const svg = canvasRef.current?.querySelector("svg");
         if (!svg) return;
 
@@ -78,6 +99,8 @@ export function GraphView({ result, emptyMessage }: Props) {
             }
             setFocusedRegion("all");
             setZoom(minZoom);
+            setFitToPane(fit);
+            setViewBoxSize(getViewBoxSize(originalViewBox));
             viewportRef.current?.scrollTo?.({ left: 0, top: 0 });
             return;
         }
@@ -91,12 +114,16 @@ export function GraphView({ result, emptyMessage }: Props) {
             12,
             Math.min(bounds.width, bounds.height) * 0.08,
         );
+        const width = bounds.width + padding * 2;
+        const height = bounds.height + padding * 2;
         svg.setAttribute(
             "viewBox",
-            `${bounds.x - padding} ${bounds.y - padding} ${bounds.width + padding * 2} ${bounds.height + padding * 2}`,
+            `${bounds.x - padding} ${bounds.y - padding} ${width} ${height}`,
         );
         setFocusedRegion(value);
         setZoom(minZoom);
+        setFitToPane(false);
+        setViewBoxSize({ width, height });
         viewportRef.current?.scrollTo?.({ left: 0, top: 0 });
     }, []);
 
@@ -152,14 +179,26 @@ export function GraphView({ result, emptyMessage }: Props) {
             className="graph-view"
             data-testid="analysis-graph"
             onKeyDown={(event) => {
+                const target = dependencyTarget(event.target);
+                if (
+                    target &&
+                    !event.ctrlKey &&
+                    !event.metaKey &&
+                    (event.key === "Enter" || event.key === " ")
+                ) {
+                    event.preventDefault();
+                    toggleSelection(target.id);
+                    return;
+                }
                 if (
                     event.key === "Escape" &&
-                    focusedRegion !== "all" &&
+                    (focusedRegion !== "all" || selection) &&
                     event.target instanceof Element &&
                     event.target.closest(".graph-viewport")
                 ) {
                     event.preventDefault();
-                    focusRegion("all");
+                    setSelection(null);
+                    if (focusedRegion !== "all") focusRegion("all");
                     return;
                 }
                 if (!event.ctrlKey && !event.metaKey) return;
@@ -174,6 +213,39 @@ export function GraphView({ result, emptyMessage }: Props) {
                 aria-label="Graph zoom"
                 title="Ctrl/⌘ + mouse wheel or +/-"
             >
+                {dependencies && (
+                    <div
+                        className="graph-layer-controls"
+                        role="group"
+                        aria-label="Graph layers"
+                    >
+                        {graphLayers.map((nextLayer) => (
+                            <button
+                                key={nextLayer}
+                                type="button"
+                                aria-pressed={layer === nextLayer}
+                                onClick={() => setLayer(nextLayer)}
+                            >
+                                {nextLayer}
+                            </button>
+                        ))}
+                        <button
+                            type="button"
+                            aria-pressed={showAll}
+                            disabled={!dependencies.length || layer === "CFG"}
+                            onClick={toggleShowAll}
+                        >
+                            Show all dependencies
+                        </button>
+                        <button
+                            type="button"
+                            disabled={!selection}
+                            onClick={() => setSelection(null)}
+                        >
+                            Clear selection
+                        </button>
+                    </div>
+                )}
                 {regions.length > 1 && (
                     <select
                         className="graph-focus-select"
@@ -211,8 +283,8 @@ export function GraphView({ result, emptyMessage }: Props) {
                 <button
                     type="button"
                     className="graph-fit-button"
-                    disabled={zoom === minZoom && focusedRegion === "all"}
-                    onClick={() => focusRegion("all")}
+                    disabled={fitToPane && zoom === minZoom}
+                    onClick={() => focusRegion("all", true)}
                 >
                     Fit
                 </button>
@@ -223,9 +295,16 @@ export function GraphView({ result, emptyMessage }: Props) {
                 data-testid="graph-viewport"
                 tabIndex={0}
                 aria-label="Graph viewport. Double-click a function graph to focus it. Press Escape to show all graphs."
-                onPointerDown={(event) =>
-                    event.currentTarget.focus({ preventScroll: true })
-                }
+                onPointerDown={(event) => {
+                    if (!dependencyTarget(event.target)) {
+                        event.currentTarget.focus({ preventScroll: true });
+                    }
+                }}
+                onClick={(event) => {
+                    const target = dependencyTarget(event.target);
+                    if (target) toggleSelection(target.id);
+                    else setSelection(null);
+                }}
                 onDoubleClick={(event) =>
                     focusRegionAtPoint(event.clientX, event.clientY)
                 }
@@ -233,15 +312,36 @@ export function GraphView({ result, emptyMessage }: Props) {
                 <div
                     ref={canvasRef}
                     className="graph-canvas"
+                    data-graph-layer={dependencies ? layer : undefined}
+                    data-dependency-display={
+                        dependencies ? dependencyDisplay : undefined
+                    }
                     style={{
                         width: `${zoom * 100}%`,
                         height: `${zoom * 100}%`,
+                        minWidth: fitToPane
+                            ? undefined
+                            : viewBoxSize.width * zoom,
+                        minHeight: fitToPane
+                            ? undefined
+                            : viewBoxSize.height * zoom,
                     }}
-                    dangerouslySetInnerHTML={{ __html: cleanSvg }}
+                    dangerouslySetInnerHTML={cleanMarkup}
                 />
             </div>
         </div>
     );
+}
+
+function getViewBoxSize(viewBox: string) {
+    const [, , width = 0, height = 0] = viewBox
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number);
+    return {
+        width: Number.isFinite(width) && width > 0 ? width : 0,
+        height: Number.isFinite(height) && height > 0 ? height : 0,
+    };
 }
 
 function boundsInRootCoordinates(

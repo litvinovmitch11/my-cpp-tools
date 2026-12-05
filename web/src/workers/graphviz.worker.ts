@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import { Graphviz } from "@hpcc-js/wasm-graphviz";
 
+import { layoutGraph } from "./layoutGraph";
 import type { WorkerRequest, WorkerResponse } from "./messages";
 
 let graphviz: Awaited<ReturnType<typeof Graphviz.load>> | null = null;
@@ -33,8 +34,11 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
     }
 
     try {
-        const svg = graphviz.dot(msg.dot);
-        post({ kind: "svg", renderId: msg.renderId, svg });
+        post({
+            kind: "svg",
+            renderId: msg.renderId,
+            ...layoutGraph(graphviz, msg.dot, msg.analysis),
+        });
     } catch (e) {
         post({
             kind: "error",

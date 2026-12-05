@@ -157,44 +157,30 @@ static void writesStableCdgPresentation() {
   (void)Builder.connect(Then, Builder.Exit, cfg::CfgEdgeKind::Flow);
   (void)Builder.connect(Else, Builder.Exit, cfg::CfgEdgeKind::Flow);
 
-  cdg::FunctionCdgGraphs Graphs;
-  Graphs.push_back(cdg::buildFunctionCdgGraph(Builder.finish()));
+  cfg::FunctionCfgGraphs CfgGraphs;
+  CfgGraphs.push_back(Builder.finish());
+  const auto CdgGraphs = cdg::buildFunctionCdgGraphs(CfgGraphs);
 
   std::ostringstream Output;
   const presentation::GraphDotSerializer Serializer;
-  MYCPPTOOLS_EXPECT_TRUE(Serializer.writeCdg(Output, Graphs));
+  MYCPPTOOLS_EXPECT_TRUE(Serializer.writeCdg(Output, CfgGraphs, CdgGraphs));
 
-  const std::string Expected =
-      "digraph CDG {\n"
-      "  rankdir=\"TB\";\n"
-      "  bgcolor=\"transparent\";\n"
-      "  graph [fontname=\"Arial\", fontcolor=\"#D4D4D4\", pad=\"0.2\", "
-      "nodesep=\"0.25\", ranksep=\"0.45\"];\n"
-      "  node [shape=\"box\", style=\"rounded,filled\", "
-      "fontname=\"Arial\", fontsize=\"10\", fontcolor=\"#F3F4F6\", "
-      "color=\"#4B5563\", margin=\"0.12,0.08\"];\n"
-      "  edge [color=\"#6B7280\", penwidth=\"1.0\", "
-      "arrowsize=\"0.65\", fontname=\"Arial\", fontsize=\"9\", "
-      "fontcolor=\"#D4D4D4\"];\n"
-      "  subgraph cluster_0 {\n"
-      "    label=\"sample::run : void ()\";\n"
-      "    color=\"#4B5563\";\n"
-      "    fontcolor=\"#D4D4D4\";\n"
-      "    style=\"rounded\";\n"
-      "    margin=\"12\";\n"
-      "    f0_n0 [label=\"Entry\", shape=\"oval\", style=\"filled\", "
-      "fillcolor=\"#1E3A5F\"];\n"
-      "    f0_n1 [label=\"Exit\", shape=\"oval\", style=\"filled\", "
-      "fillcolor=\"#1E3A5F\"];\n"
-      "    f0_n2 [label=\"ready\", shape=\"diamond\", style=\"filled\", "
-      "fillcolor=\"#1F4D3A\"];\n"
-      "    f0_n3 [label=\"then\", fillcolor=\"#1E3A5F\"];\n"
-      "    f0_n4 [label=\"else\", fillcolor=\"#1E3A5F\"];\n"
-      "    f0_n2 -> f0_n3 [label=\"true\"];\n"
-      "    f0_n2 -> f0_n4 [label=\"false\"];\n"
-      "  }\n"
-      "}\n";
-  MYCPPTOOLS_EXPECT_EQ(Output.str(), Expected);
+  const std::string Dot = Output.str();
+  const auto PredicateDeclaration = Dot.find(R"(f0_n2 [label="ready")");
+  MYCPPTOOLS_EXPECT_TRUE(PredicateDeclaration != std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(
+      Dot.find(R"(f0_n2 [label="ready")", PredicateDeclaration + 1) ==
+      std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(Dot.find(R"(class="layered-cdg")") !=
+                         std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(
+      Dot.find(
+          R"(f0_n2 -> f0_n3 [label="true", class="cfg-edge", id="cfg_f0_e1"])") !=
+      std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(
+      Dot.find(
+          R"(f0_n2 -> f0_n3 [label="true", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e1", constraint="false")") !=
+      std::string::npos);
 }
 
 static void stylesExceptionalCdgDependencies() {
@@ -214,16 +200,20 @@ static void stylesExceptionalCdgDependencies() {
   (void)Builder.connect(Handler, Join, cfg::CfgEdgeKind::Flow);
   (void)Builder.connect(Join, Builder.Exit, cfg::CfgEdgeKind::Flow);
 
-  cdg::FunctionCdgGraphs Graphs;
-  Graphs.push_back(cdg::buildFunctionCdgGraph(Builder.finish()));
+  cfg::FunctionCfgGraphs CfgGraphs;
+  CfgGraphs.push_back(Builder.finish());
+  const auto CdgGraphs = cdg::buildFunctionCdgGraphs(CfgGraphs);
   std::ostringstream Output;
   const presentation::GraphDotSerializer Serializer;
-  MYCPPTOOLS_EXPECT_TRUE(Serializer.writeCdg(Output, Graphs));
+  MYCPPTOOLS_EXPECT_TRUE(Serializer.writeCdg(Output, CfgGraphs, CdgGraphs));
   MYCPPTOOLS_EXPECT_TRUE(Output.str().find("label=\"flow\"") !=
                          std::string::npos);
   MYCPPTOOLS_EXPECT_TRUE(
       Output.str().find(
-          "label=\"throws\", style=\"dashed\", color=\"#D4D4D4\"") !=
+          R"(label="throws", class="cdg-edge exceptional-control")") !=
+      std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(
+      Output.str().find(R"(penwidth="1.5", style="dashed")") !=
       std::string::npos);
 }
 

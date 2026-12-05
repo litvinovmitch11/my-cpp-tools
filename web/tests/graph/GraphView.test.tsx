@@ -22,6 +22,100 @@ const multipleGraphs = {
 };
 
 describe("GraphView", () => {
+    it("switches layers and selects dependencies on the existing SVG", () => {
+        const layered = {
+            renderId: 3,
+            svg: `<svg viewBox="0 0 30 30">
+                <g id="predicate" class="node"><text>ready</text></g>
+                <g id="work-node" class="node"><text>work</text></g>
+                <g id="other" class="node"><text>skip</text></g>
+                <g id="yes" class="cfg-edge"><path d="M0,0 L15,15"/><text>true</text></g>
+                <g id="no" class="cfg-edge"><text>false</text></g>
+                <g id="yes-dependence" class="cdg-edge"></g>
+                <g id="no-dependence" class="cdg-edge"></g>
+            </svg>`,
+            dependencies: [
+                {
+                    id: "yes-dependence",
+                    controller: "predicate",
+                    dependent: "work-node",
+                    branch: "yes",
+                },
+                {
+                    id: "no-dependence",
+                    controller: "predicate",
+                    dependent: "other",
+                    branch: "no",
+                },
+            ],
+        };
+        const { container } = render(
+            <GraphView result={layered} emptyMessage="Build a graph" />,
+        );
+        const svg = container.querySelector("svg");
+        const canvas = container.querySelector(".graph-canvas");
+        const showAll = screen.getByRole("button", {
+            name: "Show all dependencies",
+        });
+        expect(canvas?.getAttribute("data-dependency-display")).toBe("none");
+        fireEvent.click(showAll);
+        expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
+        expect(showAll.getAttribute("aria-pressed")).toBe("true");
+        const hitArea = container.querySelector("#yes .dependency-hit-area");
+        expect(hitArea?.getAttribute("d")).toBe("M0,0 L15,15");
+        fireEvent.click(hitArea!);
+        expect(canvas?.getAttribute("data-dependency-display")).toBe(
+            "selected",
+        );
+        expect(showAll.getAttribute("aria-pressed")).toBe("false");
+
+        fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+        fireEvent.click(screen.getByRole("button", { name: "CFG" }));
+        expect(canvas?.getAttribute("data-graph-layer")).toBe("CFG");
+        expect(
+            container
+                .querySelector("#work-node")
+                ?.classList.contains("dependency-related"),
+        ).toBe(true);
+        expect(
+            container
+                .querySelector("#other")
+                ?.classList.contains("dependency-related"),
+        ).toBe(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "CDG" }));
+        expect(canvas?.getAttribute("data-graph-layer")).toBe("CDG");
+        const node = screen.getByRole("button", {
+            name: "Show controllers: skip",
+        });
+        fireEvent.keyDown(node, { key: "Enter" });
+        expect(node.getAttribute("aria-pressed")).toBe("true");
+        expect(
+            container
+                .querySelector("#predicate")
+                ?.classList.contains("dependency-related"),
+        ).toBe(true);
+        expect(
+            container
+                .querySelector("#yes-dependence")
+                ?.classList.contains("dependency-related"),
+        ).toBe(false);
+        expect(
+            container
+                .querySelector("#no-dependence")
+                ?.classList.contains("dependency-related"),
+        ).toBe(true);
+
+        fireEvent.click(
+            screen.getByRole("button", { name: "Clear selection" }),
+        );
+        expect(canvas?.getAttribute("data-dependency-display")).toBe("none");
+        expect(container.querySelector("svg")).toBe(svg);
+        expect(
+            screen.getByRole("status", { name: "Graph zoom" }).textContent,
+        ).toBe("125%");
+    });
+
     it("renders an empty state without graph controls", () => {
         render(<GraphView result={null} emptyMessage="Build a graph" />);
 
@@ -46,6 +140,20 @@ describe("GraphView", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Fit" }));
         expect(zoom.textContent).toBe("100%");
+    });
+
+    it("keeps a tall graph readable until the user fits the pane", () => {
+        const tall = { renderId: 7, svg: '<svg viewBox="0 0 300 1100"></svg>' };
+        const { container } = render(
+            <GraphView result={tall} emptyMessage="Build a graph" />,
+        );
+        const canvas = container.querySelector<HTMLElement>(".graph-canvas");
+        expect(canvas?.style.minHeight).toBe("1100px");
+        fireEvent.click(screen.getByRole("button", { name: "Fit" }));
+        expect(canvas?.style.minHeight).toBe("");
+        expect(canvas?.querySelector("svg")?.getAttribute("viewBox")).toBe(
+            "0 0 300 1100",
+        );
     });
 
     it("handles Ctrl+wheel without allowing browser zoom", () => {
