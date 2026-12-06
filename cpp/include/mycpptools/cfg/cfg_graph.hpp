@@ -58,6 +58,7 @@ struct CfgNodeMetadata {
 
 struct CfgNodeDisplay {
   std::string Label;
+  std::string Detail = {};
 };
 
 struct CfgNode {

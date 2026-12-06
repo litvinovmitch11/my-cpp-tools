@@ -63,6 +63,16 @@ nodes have one successor.
 
 Nodes may retain their originating AST node ID and source range so later
 analyses can relate CFG results to source without borrowing compiler state.
+CFG DOT preserves available ranges using the same `source_range` attribute
+as AST DOT. Entry and exit have no source range.
+
+The viewer uses short, single-line source text when available for expression
+conditions and built-in unary operations. For example, `return -1;` contains
+a value evaluation node labeled `-1` followed by a transfer node labeled
+`return -1`. The value node's tooltip retains the Clang-derived label
+`UnaryOperator -`. The two nodes carry their respective expression and
+statement ranges.
+
 The graph also retains unreachable nodes. `computeReachableNodes` derives
 reachability from `Entry`. DOT renders unreachable nodes and their outgoing
 edges with a dashed muted style. Reachable exception edges use a dashed
@@ -101,8 +111,10 @@ amber stroke.
   arguments can still throw.
 - Array iteration uses the same cyclic CFG representation. Exact trip counts
   and termination proofs are outside this model.
-- CFG labels use short source snippets for compound assignments and return
-  statements when those snippets are available.
+- CFG labels use short source snippets for conditions, unary operations,
+  compound assignments and return statements when those snippets are
+  available. Conditions and unary operations displayed from source retain their
+  original AST labels as tooltips.
 - Built-in `&&`, `||`, and `?:` preserve short-circuit control flow. The comma
   operator preserves left-to-right sequencing.
 - When C++ leaves the order of sibling expression evaluation unspecified, the

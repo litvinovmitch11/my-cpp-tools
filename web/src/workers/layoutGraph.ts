@@ -1,6 +1,6 @@
 import type { EdgeAttrs, Graph, Graphviz } from "@hpcc-js/wasm-graphviz";
 import type { AnalysisKind } from "../api/analysis";
-import type { ControlDependency } from "../graph/types";
+import type { ControlDependency, GraphSourceNode } from "../graph/types";
 
 const dependenceAttributes = [
     "id",
@@ -17,15 +17,19 @@ export function layoutGraph(
     dot: string,
     analysis: AnalysisKind,
 ) {
-    if (analysis === "ast") return { svg: graphviz.dot(dot) };
-
     const graph = graphviz.read(dot);
     try {
+        const sourceNodes = readSourceNodes(graph);
         const layered = graph.getGraphAttr("class") === "layered-cdg";
-        if (graph.nodeCount() === 0 || (analysis === "cdg" && !layered)) {
+        if (
+            analysis === "ast" ||
+            graph.nodeCount() === 0 ||
+            (analysis === "cdg" && !layered)
+        ) {
             return {
                 svg: graph.layout("svg"),
-                dependencies: layered ? [] : undefined,
+                dependencies: analysis !== "ast" && layered ? [] : undefined,
+                sourceNodes,
             };
         }
 
@@ -51,6 +55,7 @@ export function layoutGraph(
             }
             return {
                 svg: fixed.layout("svg", "nop2"),
+                sourceNodes,
                 dependencies: layered
                     ? overlay.map(({ dependency }) => dependency)
                     : undefined,
@@ -61,6 +66,30 @@ export function layoutGraph(
     } finally {
         graph.delete();
     }
+}
+
+function readSourceNodes(graph: Graph): GraphSourceNode[] {
+    return graph.nodeNames().flatMap((name) => {
+        const id = graph.getNodeAttr(name, "id");
+        if (!/^f\d+_n\d+$/.test(id) || id !== name) return [];
+        const node: GraphSourceNode = { id };
+        const detail = graph.getNodeAttr(name, "node_detail");
+        if (detail) node.detail = detail;
+
+        const range = graph.getNodeAttr(name, "source_range");
+        if (!/^\d+:\d+$/.test(range)) return [node];
+        const [start, end] = range.split(":").map(Number);
+        if (
+            start === undefined ||
+            end === undefined ||
+            !Number.isSafeInteger(start) ||
+            !Number.isSafeInteger(end) ||
+            start >= end
+        ) {
+            return [node];
+        }
+        return [{ ...node, range: { start, end } }];
+    });
 }
 
 function readDependencies(graph: Graph) {
@@ -76,6 +105,8 @@ function readDependencies(graph: Graph) {
             controller: tail,
             dependent: head,
             branch: read("cfgbranch"),
+            outcome: read("label"),
+            sharesBranch: read("sharedcfg") === "true",
         };
         const attributes: EdgeAttrs = Object.fromEntries(
             dependenceAttributes.map((attribute) => [

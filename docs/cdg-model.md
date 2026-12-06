@@ -4,8 +4,8 @@ The native CDG stage transforms each project-owned `FunctionCfgGraph` into a
 project-owned `FunctionCdgGraph`. It does not use `clang::CFG`, LLVM analysis
 passes, compiler control-dependence output, or a third-party graph builder.
 
-The browser, HTTP API, and `CdgPrinter` expose the result on a shared CFG
-layout with a separate layer for control dependence.
+`CdgPrinter` and the HTTP API provide the two edge sets in DOT. The browser
+lays them out on a shared set of node positions.
 
 ## Function and node coverage
 
@@ -99,6 +99,13 @@ Potentially throwing operations can act as controllers because normal and
 exceptional successors are alternative control outcomes. Indirect goto and
 `asm goto` targets are handled the same way as structured branches.
 
+For example, in `branches.cpp`, the node that reads `Ready` in
+`Ready ? Right : Left` has `false` dependencies from the earlier test of
+`Ready` and from `Right == 0`. Either false outcome bypasses the early
+`return Left` along its own CFG branch. In particular, the comparison
+`Right == 0` is reached only after the earlier `Ready` test succeeds and
+`Left < Right` fails. Each edge label describes its own controlling outcome.
+
 ## Determinism and complexity
 
 Nodes follow CFG node order. Control-dependence edges follow CFG edge order and
@@ -115,13 +122,22 @@ compact relation representation if profiling proves it necessary.
 ## Product integration
 
 `CdgPrinter` and `POST /api/v1/cdg` return one deterministic DOT graph with a
-shared set of nodes, execution edges, and control-dependence
-edges. Each dependence edge identifies its originating CFG branch and shows
-that branch's label or kind. Exceptional control edges are dashed.
+shared set of nodes, execution edges, and control-dependence edges. Each
+dependence edge identifies its originating CFG branch with `cfgbranch` and
+shows that branch's label or kind. The `sharedcfg` attribute marks dependencies
+whose endpoints match their originating branch. Exceptional control edges
+are dashed. Nodes with source ranges inherit them from the CFG.
 
 The browser worker computes the layout using only CFG edges, then routes
 control dependencies at the fixed node positions. The graph pane switches
-among CFG, CDG, and Both in the same sanitized SVG. Selecting a CFG branch
-shows its dependents. Selecting a dependent node shows its controllers.
-The dependence layer starts hidden. **Show all dependencies** displays the
-full layer until the user makes a selection or turns the option off.
+among **CFG**, **CDG**, and **Both** in the same sanitized SVG. Selecting a
+CFG branch arrow shows its dependents. Selecting a dependent node shows its
+controllers and highlights its source range when available. The default is
+**Both** with the dependence layer hidden. **Show all dependencies** displays
+the full layer until the user makes a selection or turns the option off.
+
+In **Both**, a dependency that connects the endpoints of its own
+controlling CFG branch shares that branch's arrow and label. Dependencies to
+other nodes use their own arrows, and the remaining CFG edges are dimmed while
+dependencies are visible. Switching layers preserves node positions and
+selection.

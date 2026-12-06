@@ -6,8 +6,7 @@ and browser presentation so each concern can evolve and be tested separately.
 
 ## System overview
 
-The browser exposes both analysis pipelines through one selector and rendering
-path:
+The browser exposes AST, CFG, and CDG through one selector and rendering path.
 
 ```text
 C++ source + AST/CFG/CDG selection
@@ -18,7 +17,7 @@ C++ source + AST/CFG/CDG selection
     -> sanitized interactive SVG
 ```
 
-The backend also exposes the native CDG pipeline:
+The CDG route uses all three native analysis stages.
 
 ```text
 POST /api/v1/cdg
@@ -54,8 +53,21 @@ from internal analysis failures.
 ### Web client
 
 The browser provides the editor, AST/CFG/CDG selection, and graph interaction.
-Graphviz runs in a Web Worker, and generated SVG is sanitized before display.
-The client owns presentation and interaction, not analysis meaning.
+The example selector loads a curated set of self-contained `.cpp` files
+directly from the native example corpus. Loading a file replaces the editor
+text. A build starts on explicit user action.
+
+Graphviz runs in a Web Worker. The worker reads node IDs, source ranges, and
+CDG branch metadata from DOT and returns them with the rendered SVG. The
+client sanitizes the SVG before display and uses the supplied IDs to bind
+interactions. It converts UTF-8 byte offsets to Monaco's UTF-16 coordinates
+using the source snapshot submitted for analysis. Edits abort the current
+HTTP request and invalidate any graph or pending layout for that snapshot.
+
+The graph pane starts fitted to all functions. Function focus changes the
+viewport and visibility of function groups in the existing SVG. The CDG
+controls switch edge layers within the same layout. The native analysis
+models determine control-dependence semantics.
 
 ## Native module layout
 
@@ -119,20 +131,12 @@ part of the model. See [CDG model and semantics](cdg-model.md).
 
 ## Deliberate limits
 
-- Analysis is currently function-local and intraprocedural.
-- The browser and API expose AST, CFG, and CDG.
-- The CFG is source-oriented: it does not expand implicit destruction,
-  temporary cleanup, complete exception type matching, or compiler coroutine
-  lowering.
+- Analysis is function-local and intraprocedural. Each web request supplies
+  one source file and uses C++20 parser flags.
+- The source-oriented CFG abstracts object cleanup, exception type matching,
+  and compiler coroutine lowering.
 - Exact golden graph shape targets the documented Clang major version.
 - Native parsing has time and output bounds but is not an OS sandbox, so the
   service remains local-only.
-
-## Next stages
-
-1. Refine CDG-specific presentation and interaction without moving analysis
-   semantics into the browser.
-2. Consider public deployment only after explicit process, filesystem, CPU,
-   memory, and concurrency isolation.
 
 Build, test, and local-run instructions are in the [README](../README.md).

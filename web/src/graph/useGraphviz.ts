@@ -61,8 +61,8 @@ export function useGraphviz() {
             // A completed layout can already belong to an older request.
             if (message.renderId !== renderIdRef.current) return;
             if (message.kind === "svg") {
-                const { renderId, svg, dependencies } = message;
-                setResult({ renderId, svg, dependencies });
+                const { renderId, svg, dependencies, sourceNodes } = message;
+                setResult({ renderId, svg, dependencies, sourceNodes });
                 setError(null);
                 setIsRendering(false);
             } else {

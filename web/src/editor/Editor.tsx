@@ -1,4 +1,6 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import type { editor, IPosition } from "monaco-editor";
+import type { SourceRange } from "../graph/types";
 
 const MonacoEditor = lazy(async () => {
     const [, editorModule] = await Promise.all([
@@ -12,9 +14,57 @@ type Props = {
     value: string;
     onChange: (next: string) => void;
     fontSize: number;
+    highlight?: SourceRange;
+    onCursorOffset: (offset: number) => void;
 };
 
-export function Editor({ value, onChange, fontSize }: Props) {
+export function Editor({
+    value,
+    onChange,
+    fontSize,
+    highlight,
+    onCursorOffset,
+}: Props) {
+    const [instance, setInstance] = useState<editor.IStandaloneCodeEditor>();
+
+    useEffect(() => {
+        if (!instance) return;
+        const reportPosition = (position: IPosition) => {
+            const model = instance.getModel();
+            if (model) onCursorOffset(model.getOffsetAt(position));
+        };
+        const cursor = instance.onDidChangeCursorPosition(({ position }) =>
+            reportPosition(position),
+        );
+        const pointer = instance.onMouseDown(({ target }) => {
+            if (target.position) reportPosition(target.position);
+        });
+        return () => {
+            cursor.dispose();
+            pointer.dispose();
+        };
+    }, [instance, onCursorOffset]);
+
+    useEffect(() => {
+        const model = instance?.getModel();
+        if (!instance || !model || !highlight || model.getValue() !== value)
+            return;
+
+        const start = model.getPositionAt(highlight.start);
+        const end = model.getPositionAt(highlight.end);
+        const range = {
+            startLineNumber: start.lineNumber,
+            startColumn: start.column,
+            endLineNumber: end.lineNumber,
+            endColumn: end.column,
+        };
+        const decorations = instance.createDecorationsCollection([
+            { range, options: { inlineClassName: "source-range-highlight" } },
+        ]);
+        instance.revealRangeInCenterIfOutsideViewport(range);
+        return () => decorations.clear();
+    }, [highlight, instance, value]);
+
     return (
         <Suspense
             fallback={<div className="editor-loading">Loading editor…</div>}
@@ -24,6 +74,7 @@ export function Editor({ value, onChange, fontSize }: Props) {
                 defaultLanguage="cpp"
                 theme="vs-dark"
                 value={value}
+                onMount={setInstance}
                 onChange={(next) => onChange(next ?? "")}
                 options={{
                     automaticLayout: true,

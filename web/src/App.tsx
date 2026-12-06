@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useState,
+    type CSSProperties,
+} from "react";
 import type { AnalysisKind } from "./api/analysis";
 import { Editor } from "./editor/Editor";
 import { GraphView } from "./graph/GraphView";
+import { mapSourceNodes, nodesAtOffset } from "./graph/sourceMapping";
 import {
     useAnalysisGraph,
     type AnalysisGraphStatus,
@@ -9,18 +16,75 @@ import {
 import { getZoomDirection } from "./keyboard/zoom";
 
 import { INITIAL_CODE } from "./examples/demo";
+import { examples } from "./examples/examples";
 
 const minEditorFontSize = 11;
 const maxEditorFontSize = 22;
 const minDiagnosticsFontSize = 11;
 const maxDiagnosticsFontSize = 24;
 
+type SourceSelection = { renderId: number } & (
+    { nodeId: string } | { offset: number }
+);
+
 export function App() {
     const [code, setCode] = useState(INITIAL_CODE);
     const [editorFontSize, setEditorFontSize] = useState(15);
     const [diagnosticsFontSize, setDiagnosticsFontSize] = useState(13);
-    const { kind, selectKind, status, result, error, build, restart } =
-        useAnalysisGraph();
+    const [selection, setSelection] = useState<SourceSelection | null>(null);
+    const {
+        kind,
+        selectKind,
+        status,
+        result,
+        error,
+        build,
+        invalidate,
+        restart,
+    } = useAnalysisGraph();
+
+    const sourceNodes = useMemo(
+        () => result?.sourceNodes && mapSourceNodes(code, result.sourceNodes),
+        [code, result],
+    );
+    const activeSelection =
+        selection?.renderId === result?.renderId ? selection : null;
+    const selectedNode =
+        activeSelection && "nodeId" in activeSelection
+            ? activeSelection.nodeId
+            : undefined;
+    const highlightedNodes = useMemo(() => {
+        if (selectedNode) return new Set([selectedNode]);
+        if (sourceNodes && activeSelection && "offset" in activeSelection)
+            return nodesAtOffset(sourceNodes, activeSelection.offset);
+        return undefined;
+    }, [activeSelection, selectedNode, sourceNodes]);
+    const editorHighlight = selectedNode
+        ? sourceNodes?.get(selectedNode)
+        : undefined;
+
+    const replaceSource = useCallback(
+        (next: string) => {
+            if (next === code) return;
+            invalidate();
+            setCode(next);
+        },
+        [code, invalidate],
+    );
+    const selectSourceOffset = useCallback(
+        (offset: number) => {
+            if (result) setSelection({ renderId: result.renderId, offset });
+        },
+        [result],
+    );
+    const selectGraphNode = useCallback(
+        (nodeId: string | null) => {
+            setSelection(
+                nodeId && result ? { renderId: result.renderId, nodeId } : null,
+            );
+        },
+        [result],
+    );
 
     const buttonLabel = getButtonLabel(status, kind);
     const kindLabel = getKindLabel(kind);
@@ -125,6 +189,26 @@ export function App() {
                 <div className="pane" data-font-target="editor">
                     <div className="pane-header pane-header-with-controls">
                         <span>Source</span>
+                        <select
+                            className="source-example-select"
+                            aria-label="Load example"
+                            value=""
+                            onChange={(event) => {
+                                const example = examples.find(
+                                    ({ id }) => id === event.target.value,
+                                );
+                                if (example) replaceSource(example.code);
+                            }}
+                        >
+                            <option value="" disabled>
+                                Load example…
+                            </option>
+                            {examples.map(({ id, label }) => (
+                                <option key={id} value={id}>
+                                    {label}
+                                </option>
+                            ))}
+                        </select>
                         <FontSizeControls
                             label="Editor font size"
                             outputLabel="Font size"
@@ -140,8 +224,10 @@ export function App() {
                     >
                         <Editor
                             value={code}
-                            onChange={setCode}
+                            onChange={replaceSource}
                             fontSize={editorFontSize}
+                            highlight={editorHighlight}
+                            onCursorOffset={selectSourceOffset}
                         />
                     </div>
                 </div>
@@ -190,6 +276,9 @@ export function App() {
                             <GraphView
                                 result={result}
                                 emptyMessage={getEmptyMessage(status, kind)}
+                                highlightedNodes={highlightedNodes}
+                                revealHighlightedNode={!selectedNode}
+                                onSelectNode={selectGraphNode}
                             />
                         )}
                     </div>

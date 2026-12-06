@@ -5,27 +5,28 @@ digraph AST {
   node [shape="box", style="rounded,filled", fontname="Arial", fontsize="10", fontcolor="#F3F4F6", color="#4B5563", margin="0.12,0.08"];
   edge [color="#6B7280", penwidth="1.0", arrowsize="0.65", fontname="Arial", fontsize="9", fontcolor="#D4D4D4"];
   subgraph cluster_0 {
+    id="cluster_0";
     label="functionFromMainFile : int (int)";
     color="#4B5563";
     fontcolor="#D4D4D4";
     style="rounded";
     margin="12";
-    f0_n0 [label="Function functionFromMainFile", fillcolor="#1E3A5F"];
-    f0_n1 [label="ParmVar Value", fillcolor="#1E3A5F"];
-    f0_n2 [label="CompoundStmt", fillcolor="#1F4D3A"];
-    f0_n3 [label="ReturnStmt", fillcolor="#1F4D3A"];
-    f0_n4 [label="CallExpr helperFromHeader", fillcolor="#4A3B16"];
-    f0_n5 [label="ImplicitCastExpr", fillcolor="#4A3B16"];
-    f0_n6 [label="DeclRefExpr helperFromHeader", fillcolor="#4A3B16"];
-    f0_n7 [label="ImplicitCastExpr", fillcolor="#4A3B16"];
-    f0_n8 [label="DeclRefExpr Value", fillcolor="#4A3B16"];
-    f0_n0 -> f0_n1 [label="parameter"];
-    f0_n0 -> f0_n2 [label="body"];
-    f0_n2 -> f0_n3;
-    f0_n3 -> f0_n4 [label="return value"];
-    f0_n4 -> f0_n5 [label="callee"];
-    f0_n5 -> f0_n6;
-    f0_n4 -> f0_n7 [label="argument"];
-    f0_n7 -> f0_n8;
+    f0_n0 [label="Function functionFromMainFile", fillcolor="#1E3A5F", id="f0_n0", source_range="34:105"];
+    f0_n1 [label="ParmVar Value", fillcolor="#1E3A5F", id="f0_n1", source_range="59:68"];
+    f0_n2 [label="CompoundStmt", fillcolor="#1F4D3A", id="f0_n2", source_range="70:105"];
+    f0_n3 [label="ReturnStmt", fillcolor="#1F4D3A", id="f0_n3", source_range="72:102"];
+    f0_n4 [label="CallExpr helperFromHeader", fillcolor="#4A3B16", id="f0_n4", source_range="79:102"];
+    f0_n5 [label="ImplicitCastExpr", fillcolor="#4A3B16", id="f0_n5", source_range="79:95"];
+    f0_n6 [label="DeclRefExpr helperFromHeader", fillcolor="#4A3B16", id="f0_n6", source_range="79:95"];
+    f0_n7 [label="ImplicitCastExpr", fillcolor="#4A3B16", id="f0_n7", source_range="96:101"];
+    f0_n8 [label="DeclRefExpr Value", fillcolor="#4A3B16", id="f0_n8", source_range="96:101"];
+    f0_n0 -> f0_n1 [label="parameter", id="ast_f0_e0"];
+    f0_n0 -> f0_n2 [label="body", id="ast_f0_e1"];
+    f0_n2 -> f0_n3 [id="ast_f0_e2"];
+    f0_n3 -> f0_n4 [label="return value", id="ast_f0_e3"];
+    f0_n4 -> f0_n5 [label="callee", id="ast_f0_e4"];
+    f0_n5 -> f0_n6 [id="ast_f0_e5"];
+    f0_n4 -> f0_n7 [label="argument", id="ast_f0_e6"];
+    f0_n7 -> f0_n8 [id="ast_f0_e7"];
   }
 }

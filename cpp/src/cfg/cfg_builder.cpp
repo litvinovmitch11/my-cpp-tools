@@ -148,18 +148,38 @@ private:
   addAstNode(CfgNodeKind Kind, ast::AstNodeId Origin, std::string Label,
              std::optional<CfgTransferKind> Transfer = std::nullopt,
              bool ModelExceptionalFlow = true) {
+    return addAstNode(Kind, Origin, CfgNodeDisplay{std::move(Label)}, Transfer,
+                      ModelExceptionalFlow);
+  }
+
+  [[nodiscard]] CfgNodeId addAstNode(CfgNodeKind Kind, ast::AstNodeId Origin,
+                                     CfgNodeDisplay Display,
+                                     std::optional<CfgTransferKind> Transfer,
+                                     bool ModelExceptionalFlow) {
     const ast::AstNode &AstNode = Ast.node(Origin).Payload;
     CfgNodeMetadata Metadata;
     Metadata.AstOrigin = Origin;
     Metadata.Transfer = Transfer;
     Metadata.Source = AstNode.Metadata.Source;
-    const CfgNodeId Result = Graph.addNode(
-        CfgNode{Kind, std::move(Metadata), CfgNodeDisplay{std::move(Label)}});
+    const CfgNodeId Result =
+        Graph.addNode(CfgNode{Kind, std::move(Metadata), std::move(Display)});
     if (ModelExceptionalFlow && AstNode.Metadata.MayThrow &&
         (Kind == CfgNodeKind::Operation || Kind == CfgNodeKind::Condition))
       addEdge(Result, exceptionTarget(), CfgEdgeKind::ExceptionBranch, Origin,
               "throws");
     return Result;
+  }
+
+  [[nodiscard]] CfgNodeId
+  addExpressionCondition(ast::AstNodeId Node, std::string Prefix = {},
+                         bool ModelExceptionalFlow = true) {
+    const auto &Display = Ast.node(Node).Payload.Display;
+    CfgNodeDisplay Condition{Prefix + Display.Label};
+    if (!Display.ExpressionSnippet.empty())
+      Condition =
+          CfgNodeDisplay{Prefix + Display.ExpressionSnippet, Display.Label};
+    return addAstNode(CfgNodeKind::Condition, Node, std::move(Condition),
+                      std::nullopt, ModelExceptionalFlow);
   }
 
   [[nodiscard]] CfgNodeId addSemanticNode(CfgNodeKind Kind,
@@ -229,9 +249,15 @@ private:
   [[nodiscard]] FlowFragment makeOperation(ast::AstNodeId Node) {
     const ast::AstNode &Payload = Ast.node(Node).Payload;
     const auto &Display = Payload.Display;
-    const CfgNodeId Operation = addAstNode(
-        CfgNodeKind::Operation, Node,
-        Display.SourceSnippet.empty() ? Display.Label : Display.SourceSnippet);
+    CfgNodeDisplay OperationDisplay{
+        Display.SourceSnippet.empty() ? Display.Label : Display.SourceSnippet};
+    if (Payload.Kind == ast::AstNodeKind::UnaryExpression &&
+        !Display.ExpressionSnippet.empty())
+      OperationDisplay =
+          CfgNodeDisplay{Display.ExpressionSnippet, Display.Label};
+    const CfgNodeId Operation =
+        addAstNode(CfgNodeKind::Operation, Node, std::move(OperationDisplay),
+                   std::nullopt, true);
     if (Payload.Metadata.DoesNotReturn) {
       if (Payload.Metadata.MayThrow) {
         const CfgNodeId Terminal =
@@ -790,10 +816,8 @@ private:
                        const std::vector<ast::AstNodeId> &ControlChildren) {
     const ast::AstNode &Payload = Ast.node(Node).Payload;
     const bool DoesNotReturn = Payload.Metadata.DoesNotReturn;
-    const CfgNodeId Condition =
-        DoesNotReturn
-            ? makeOperation(Node).Entry
-            : addAstNode(CfgNodeKind::Condition, Node, Payload.Display.Label);
+    const CfgNodeId Condition = DoesNotReturn ? makeOperation(Node).Entry
+                                              : addExpressionCondition(Node);
     CfgNodeId ConditionEntry = Condition;
     if (!ControlChildren.empty()) {
       FlowFragment Prefix =
@@ -827,14 +851,12 @@ private:
 
     if (Payload.Kind == ast::AstNodeKind::LambdaExpression) {
       FlowFragment Lambda = buildLambda(Node);
-      const CfgNodeId Condition = addAstNode(
-          CfgNodeKind::Condition, Node, Ast.node(Node).Payload.Display.Label);
+      const CfgNodeId Condition = addExpressionCondition(Node);
       connect(Lambda.Exits, Condition);
       return ConditionFragment{Lambda.Entry, {Condition}, {Condition}};
     }
     if (Payload.Metadata.ChildrenAreUnevaluated) {
-      const CfgNodeId Condition = addAstNode(
-          CfgNodeKind::Condition, Node, Ast.node(Node).Payload.Display.Label);
+      const CfgNodeId Condition = addExpressionCondition(Node);
       return ConditionFragment{Condition, {Condition}, {Condition}};
     }
     if (Payload.Metadata.IsTransparent)
@@ -1131,9 +1153,7 @@ private:
            "switch statement has no condition");
     const ast::AstNodeId ConditionOrigin = Conditions.back();
     const CfgNodeId Condition =
-        addAstNode(CfgNodeKind::Condition, ConditionOrigin,
-                   "switch " + Ast.node(ConditionOrigin).Payload.Display.Label,
-                   std::nullopt, false);
+        addExpressionCondition(ConditionOrigin, "switch ", false);
     std::optional<FlowFragment> ConditionValue;
     if (containsControlExpression(ConditionOrigin)) {
       ConditionValue = buildExpression(ConditionOrigin);

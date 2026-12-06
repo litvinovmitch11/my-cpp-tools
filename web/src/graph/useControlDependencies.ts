@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
+import { setSvgTooltip } from "./svg-tooltip";
 import type { ControlDependency } from "./types";
 
 export const graphLayers = ["CFG", "CDG", "Both"] as const;
@@ -19,14 +20,48 @@ export function useControlDependencies(
         if (!dependencies) return;
 
         const groups = getGroups(canvasRef.current);
-        for (const { branch, dependent } of dependencies) {
+        for (const {
+            id,
+            branch,
+            controller,
+            dependent,
+            outcome,
+            sharesBranch,
+        } of dependencies) {
             const branchGroup = groups.get(branch);
+            const dependencyGroup = groups.get(id);
+            const controllerLabel = groups
+                .get(controller)
+                ?.querySelector("text")?.textContent;
+            const outcomeLabel =
+                controllerLabel && outcome
+                    ? `${controllerLabel.trim()} → ${outcome}`
+                    : undefined;
             if (
                 branchGroup &&
                 makeSelectable(branchGroup, "Show dependent nodes")
             ) {
                 addBranchHitArea(branchGroup);
             }
+            if (branchGroup && dependencyGroup && sharesBranch) {
+                branchGroup.setAttribute(
+                    "data-shared-branch",
+                    dependencyGroup.classList.contains("exceptional-control")
+                        ? "exceptional"
+                        : "ordinary",
+                );
+                dependencyGroup.setAttribute("data-shared-dependence", "");
+                if (outcomeLabel)
+                    setSvgTooltip(branchGroup, `CFG + CDG · ${outcomeLabel}`);
+            } else if (
+                branchGroup &&
+                outcomeLabel &&
+                !branchGroup.hasAttribute("data-shared-branch")
+            ) {
+                setSvgTooltip(branchGroup, `CFG · ${outcomeLabel}`);
+            }
+            if (dependencyGroup && outcomeLabel)
+                setSvgTooltip(dependencyGroup, `CDG · ${outcomeLabel}`);
             makeSelectable(groups.get(dependent), "Show controllers");
         }
     }, [canvasRef, dependencies]);
@@ -38,12 +73,20 @@ export function useControlDependencies(
         const selected = groups.get(selection);
         selected?.setAttribute("aria-pressed", "true");
         const highlighted = new Set<SVGGElement>();
-        for (const { id, branch, controller, dependent } of dependencies) {
+        for (const {
+            id,
+            branch,
+            controller,
+            dependent,
+            sharesBranch,
+        } of dependencies) {
             if (selection !== branch && selection !== dependent) continue;
-            for (const groupId of [id, branch, controller, dependent]) {
+            for (const groupId of [id, controller, dependent]) {
                 const group = groups.get(groupId);
                 if (group) highlighted.add(group);
             }
+            const branchGroup = groups.get(branch);
+            if (sharesBranch && branchGroup) highlighted.add(branchGroup);
         }
         for (const group of highlighted)
             group.classList.add("dependency-related");

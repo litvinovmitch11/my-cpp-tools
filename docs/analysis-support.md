@@ -109,6 +109,19 @@ The project currently makes no claim to provide:
 These require explicit designs and tests before they can move into Supported or
 Abstracted status.
 
+## Browser input and source mapping
+
+The browser sends one source buffer to Clang under C++20. The example menu
+contains self-contained files that work with this input model. The full
+native regression corpus also includes sources with adjacent headers, which
+are supplied through their normal file paths during native testing.
+
+All three browser graph types use the native node IDs and main-file byte ranges
+for bidirectional highlighting. One caret position can match several nodes.
+Clicking a node with a range highlights that exact range in the editor. A
+synthetic node can be selected without a range. The mapping is valid for the
+analyzed source snapshot and is cleared when the source changes.
+
 ## Running each evidence layer
 
 ```bash
@@ -118,5 +131,6 @@ ctest --test-dir cpp/build -L negative --output-on-failure
 ctest --test-dir cpp/build -L architecture --output-on-failure
 ```
 
-The complete CTest run, format check, clang-tidy, coverage, and release build
-remain the merge gate. See the [README](../README.md) for all commands.
+Run the complete CTest suite for native validation. The README lists the
+monorepo quality checks, release build, and end-to-end commands. See
+[Build and test](../README.md#build-and-test).

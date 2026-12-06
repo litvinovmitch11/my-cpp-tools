@@ -205,6 +205,7 @@ body,
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 6px;
     padding-block: 2px;
 }
 
@@ -348,12 +349,26 @@ body,
     fill: transparent;
 }
 
+.graph-canvas [data-function-hidden] {
+    visibility: hidden;
+}
+
+.graph-canvas [data-function-hidden] > .dependency-hit-area {
+    pointer-events: none;
+}
+
 .graph-canvas .cdg-edge {
     pointer-events: none;
 }
 
+.graph-canvas[data-graph-layer="CDG"] .cdg-edge > :is(path, polygon),
+.graph-canvas .cdg-edge > text {
+    pointer-events: visiblePainted;
+}
+
 .graph-canvas[data-graph-layer="CFG"] .cdg-edge,
 .graph-canvas[data-graph-layer="CDG"] .cfg-edge,
+.graph-canvas[data-graph-layer="Both"] .cdg-edge[data-shared-dependence],
 .graph-canvas[data-dependency-display="none"] .cdg-edge,
 .graph-canvas[data-dependency-display="selected"]
     .cdg-edge:not(.dependency-related) {
@@ -362,16 +377,53 @@ body,
 
 .graph-canvas[data-graph-layer="Both"]:not([data-dependency-display="none"])
     .cfg-edge {
-    opacity: 0.45;
+    opacity: 0.42;
 }
 
-.graph-canvas[data-graph-layer="Both"]:not([data-dependency-display="none"])
-    .cfg-edge:is(.dependency-related, :hover, :focus-visible) {
+.graph-canvas[data-graph-layer="Both"][data-dependency-display="all"]
+    .cfg-edge[data-shared-branch],
+.graph-canvas[data-graph-layer="Both"][data-dependency-display="selected"]
+    .cfg-edge[data-shared-branch].dependency-related {
+    --branch-dependence-color: #7dd3fc;
     opacity: 1;
+
+    &[data-shared-branch="exceptional"] {
+        --branch-dependence-color: #fbbf83;
+    }
+
+    & > path:not(.dependency-hit-area) {
+        stroke: var(--branch-dependence-color);
+        stroke-width: 1.5px;
+    }
+
+    & > polygon {
+        fill: var(--branch-dependence-color);
+        stroke: var(--branch-dependence-color);
+    }
+
+    & > text {
+        fill: var(--branch-dependence-color);
+    }
 }
 
 .graph-canvas [data-dependency-selectable] {
     cursor: pointer;
+}
+
+.graph-canvas [data-source-node] {
+    cursor: pointer;
+}
+
+.graph-canvas
+    .node:is(.source-related, [data-source-node]:focus-visible)
+    > :is(ellipse, path, polygon, rect) {
+    stroke: #facc15;
+    stroke-width: 3px;
+}
+
+.source-range-highlight {
+    background-color: rgb(250 204 21 / 28%);
+    box-shadow: inset 0 -1px #facc15;
 }
 
 .graph-canvas .dependency-hit-area {
@@ -385,11 +437,12 @@ body,
 .graph-canvas
     .node:is(.dependency-related, :focus-visible)
     > :is(ellipse, path, polygon),
-.graph-canvas
-    .cfg-edge:is(.dependency-related, :focus-visible)
-    > path:not(.dependency-hit-area),
-.graph-canvas
-    .cfg-edge[data-dependency-selectable]:hover
+.graph-canvas[data-graph-layer="CFG"]
+    .cfg-edge[data-dependency-selectable]:is(
+        :hover,
+        :focus-visible,
+        [aria-pressed="true"]
+    )
     > path:not(.dependency-hit-area) {
     stroke: var(--fg-accent);
     stroke-width: 2px;
@@ -457,10 +510,8 @@ body,
     min-width: 58px;
 }
 
-.graph-focus-select {
-    flex: 0 1 240px;
-    width: min(240px, 28vw);
-    min-width: 120px;
+.graph-focus-select,
+.source-example-select {
     height: 22px;
     border: 1px solid var(--border);
     border-radius: 2px;
@@ -468,6 +519,18 @@ body,
     background: var(--bg-panel);
     font-family: var(--font-mono);
     font-size: 10px;
+}
+
+.graph-focus-select {
+    flex: 0 1 240px;
+    width: min(240px, 28vw);
+    min-width: 120px;
+}
+
+.source-example-select {
+    min-width: 0;
+    max-width: 55%;
+    margin-left: auto;
 }
 
 .graph-empty {

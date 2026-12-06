@@ -50,17 +50,17 @@ construction rules, semantic abstractions, and tested constructs.
 See [CDG model and semantics](docs/cdg-model.md) for strong post-dominance,
 control-dependence rules, termination behavior, and CFG traceability.
 See the [architecture overview](docs/architecture.md) for component ownership,
-dependency boundaries, supported analysis, deliberate limits, and the roadmap.
+dependency boundaries, supported analysis, and deliberate limits.
 See [analysis support and guarantees](docs/analysis-support.md) for the detailed
 per-layer guarantees and their test evidence.
 
 ## Prerequisites
 
-- CMake 3.28 or newer;
-- LLVM and Clang 22 with development packages (the reference toolchain);
-- Go 1.27.4 or newer;
-- Node.js 24 or newer;
-- `make` and `rg` (ripgrep).
+- CMake 3.28.3 or newer
+- LLVM and Clang 22 with development packages (the reference toolchain)
+- Go 1.27.4 or newer
+- Node.js 24.15.0 or later in the 24.x line, or Node.js 26 or newer
+- `make` and `rg` (ripgrep)
 
 The code may build with another matching LLVM/Clang release, but exact AST shape
 is compiler-version-dependent and the checked-in golden output targets Clang 22.
@@ -77,18 +77,29 @@ make dev
 ```
 
 Open `http://127.0.0.1:5173`. `make dev` builds `AstPrinter`, `CfgPrinter`, and
-`CdgPrinter`,
-starts the Go API on `127.0.0.1:8080`, starts Vite, and stops all processes
-together. Use
-<kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> to build a graph.
-For a multi-function result, double-click a function graph to focus it and
-press <kbd>Escape</kbd> or select **Fit** to restore the complete view.
-Large graphs keep their text at a readable scale and can be scrolled.
-**Fit** shrinks the full result to the pane.
-In a CDG result, select a CFG branch to show its dependents, or select a
-dependent node to show its controllers. Use **Show all dependencies** to
-display the complete dependence layer. **CFG**, **CDG**, and **Both** control
-which edge layers are available in the current view.
+`CdgPrinter`, starts the Go API on `127.0.0.1:8080`, starts Vite, and stops both
+services together. **Load example** opens one of eight self-contained samples
+from `cpp/examples`. Choose **AST**, **CFG**, or **CDG**, then click the build
+button or press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>.
+
+Click a graph node to highlight its source range, or place the caret in the
+editor to highlight every node whose range contains that position. Synthetic
+nodes such as CFG entry and exit can be selected without a source highlight.
+Editing or replacing the source clears the old graph and its mapping.
+
+New results start in **Fit** with all functions visible. Double-click a
+function graph or choose it in the function selector to show it by itself.
+Press <kbd>Escape</kbd> in the graph pane or click **Fit** to restore the
+complete view. Zoom in to read larger graphs.
+
+A CDG result starts in **Both** with dependencies hidden until selected.
+Click a CFG branch arrow to show its dependents, or click a dependent node
+to show its controllers and highlight its source range when available.
+**Show all dependencies** displays the complete dependence layer. In **Both**,
+a dependence and its originating CFG branch share an arrow when they connect
+the same nodes. Other CFG arrows are dimmed while dependencies are shown. A
+CDG label such as `false` gives the outcome of the controlling branch. Hover
+over the arrow or its label for the controlling expression and outcome.
 
 Configuration is environment-based. See [`.env.example`](.env.example) for all
 supported local settings; it contains no secrets. `HTTP_ADDRESS` accepts only
@@ -172,9 +183,10 @@ cmake --build cpp/build --target update-cdg-goldens
 git diff -- cpp/tests/golden/cdg
 ```
 
-For the complete monorepo, `make bootstrap` installs/configures dependencies,
-`make check` reproduces the non-E2E CI gates, and `make e2e` exercises the full
-browser-to-native pipeline.
+For the complete monorepo, `make bootstrap` configures CMake and installs
+Go, web, and Playwright dependencies. `make check` runs the component quality
+checks and repository hygiene. `make e2e` runs the native API integration
+tests and the Playwright browser-to-native checks.
 
 ## API
 
@@ -199,6 +211,10 @@ A successful response contains the requested DOT graph:
 }
 ```
 
+Each DOT node has a stable `id` within the result. Where the native analysis
+has a source range, `source_range="begin:end"` gives half-open UTF-8 byte
+offsets into the submitted source.
+
 Errors use a stable envelope and may include sanitized compiler diagnostics:
 
 ```json
@@ -211,10 +227,11 @@ Errors use a stable envelope and may include sanitized compiler diagnostics:
 }
 ```
 
-AST, CFG, and CDG share source, graph, diagnostic, execution-time, and native-process
-concurrency limits. The process runner exposes compiler diagnostics only when a
-native tool explicitly reports invalid source; internal analysis failures use a
-generic error. `GET /healthz` is the local health endpoint.
+AST, CFG, and CDG share limits of 256 KiB for source, 8 MiB for DOT output,
+and 64 KiB for captured diagnostics. The runner defaults to a 5-second
+timeout and two concurrent native analyses. It exposes compiler diagnostics
+only when a native tool explicitly reports invalid source. Internal analysis
+failures use a generic error. `GET /healthz` is the local health endpoint.
 
 ## Developer commands
 
@@ -226,7 +243,7 @@ generic error. `GET /healthz` is the local health endpoint.
 | `make test`      | Run Go race tests, CTest, and web unit tests                             |
 | `make coverage`  | Enforce Go, C++, and web coverage thresholds                             |
 | `make e2e`       | Exercise all native API routes and AST/CFG/CDG browser pipelines          |
-| `make check`     | Reproduce the non-E2E CI quality gates locally                           |
+| `make check`     | Check formatting, lint, builds, coverage, and repository hygiene         |
 | `make dev`       | Start the local development stack with process cleanup                   |
 
 Coverage gates start at 70% for Go, 60% lines for project-owned C++, and 70%
@@ -257,10 +274,25 @@ a timeout, and bounded concurrency. These controls reduce accidental resource
 use but are not a security sandbox. Do not run the service outside a trusted
 local development environment.
 
-## Next steps
+## Alpha 2 limits
 
-- CDG-specific presentation and interaction refinements;
-- sandboxed packaging and deployment only after explicit isolation work.
+- The web editor and API submit one C++20 translation unit at a time.
+  The request carries only source text. Project headers and additional compiler
+  flags require running the native CLI with the appropriate build settings.
+- Graphs cover collected function definitions in the main file. AST shows
+  function syntax, CFG models possible flow within each function, and CDG
+  derives control dependence from that CFG. Call graphs, interprocedural
+  flow, data flow, and runtime values are outside this model.
+- Range-based loops and coroutines use high-level steps. Exception paths are
+  conservative. Implicit destruction, temporary cleanup, and exact exception
+  type matching are outside the CFG model.
+- Source highlighting requires a valid byte range in the submitted source.
+  Macro ranges use expansion locations. Synthetic nodes and nodes without a
+  valid range in the main file can appear without any editor highlight.
+- Run the service on loopback for trusted local use. See the security model above.
+
+See the [coverage matrix](#c-ast-construct-coverage) and
+[analysis guarantees](docs/analysis-support.md) for construct-level detail.
 
 Contributor automation should read the project constraints in
 [AGENTS.md](AGENTS.md) before changing analysis logic.
