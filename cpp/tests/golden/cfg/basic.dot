@@ -14,7 +14,7 @@ digraph CFG {
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f0_n2 [label="Var Sum", fillcolor="#1E3A5F"];
     f0_n3 [label="BinaryOperator +", fillcolor="#1E3A5F"];
-    f0_n4 [label="return", fillcolor="#4A3B16"];
+    f0_n4 [label="return Sum", fillcolor="#4A3B16"];
     f0_n5 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f0_n3 -> f0_n2;
     f0_n4 -> f0_n1;
@@ -44,8 +44,8 @@ digraph CFG {
     f2_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f2_n2 [label="Var Result", fillcolor="#1E3A5F"];
     f2_n3 [label="BinaryOperator +", fillcolor="#1E3A5F"];
-    f2_n4 [label="CompoundAssignOperator *=", fillcolor="#1E3A5F"];
-    f2_n5 [label="return", fillcolor="#4A3B16"];
+    f2_n4 [label="Result *= 2", fillcolor="#1E3A5F"];
+    f2_n5 [label="return Result", fillcolor="#4A3B16"];
     f2_n6 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f2_n3 -> f2_n2;
     f2_n2 -> f2_n4;

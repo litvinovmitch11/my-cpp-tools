@@ -12,7 +12,7 @@ digraph CFG {
     margin="12";
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f0_n2 [label="return", fillcolor="#4A3B16"];
+    f0_n2 [label="return Detailed ? \"line\\n\\\"quoted\\\"\" : \"plain\"", fillcolor="#4A3B16"];
     f0_n3 [label="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A"];
     f0_n4 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
     f0_n5 [label="ImplicitCastExpr", fillcolor="#1E3A5F"];
@@ -31,7 +31,7 @@ digraph CFG {
     margin="12";
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F"];
-    f1_n2 [label="return", fillcolor="#4A3B16"];
+    f1_n2 [label="return '\\\\'", fillcolor="#4A3B16"];
     f1_n3 [label="CharacterLiteral '\\\\'", fillcolor="#1E3A5F"];
     f1_n2 -> f1_n1;
     f1_n3 -> f1_n2;

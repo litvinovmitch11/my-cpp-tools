@@ -108,6 +108,7 @@ struct RangeForSemantics {
   bool ConditionMayThrow = false;
   bool ElementMayThrow = false;
   bool IncrementMayThrow = false;
+  bool UsesArray = false;
 };
 
 [[nodiscard]] std::string_view toString(AstNodeKind Kind) noexcept;
@@ -140,6 +141,7 @@ struct AstNodeMetadata {
 
 struct AstNodeDisplay {
   std::string Label;
+  std::string SourceSnippet = {};
 };
 
 struct AstNode {

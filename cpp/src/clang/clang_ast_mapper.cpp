@@ -5,6 +5,7 @@
 
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ASTTypeTraits.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/Expr.h"
@@ -23,16 +24,41 @@
 
 namespace mycpptools::clang_frontend {
 
+static bool isKnownNothrow(const clang::FunctionDecl &Callee) {
+  if (Callee.hasAttr<clang::NoThrowAttr>())
+    return true;
+  const auto *Type = Callee.getType()->getAs<clang::FunctionProtoType>();
+  if (!Type)
+    return false;
+  const auto Spec = Type->getExceptionSpecType();
+  return !clang::isUnresolvedExceptionSpec(Spec) &&
+         Spec != clang::EST_Unparsed && Type->isNothrow();
+}
+
 static bool containsPotentiallyThrowingOperation(const clang::Stmt *Statement,
                                                  clang::ASTContext &Context) {
   if (Statement == nullptr)
     return false;
 
-  if (const auto *Call = llvm::dyn_cast<clang::CallExpr>(Statement))
-    return !Call->isUnevaluatedBuiltinCall(Context);
-  if (llvm::isa<clang::CXXConstructExpr, clang::CXXNewExpr,
-                clang::CXXDeleteExpr, clang::CXXDynamicCastExpr,
-                clang::CXXThrowExpr>(Statement))
+  if (const auto *Default = llvm::dyn_cast<clang::CXXDefaultArgExpr>(Statement))
+    return containsPotentiallyThrowingOperation(Default->getExpr(), Context);
+  if (const auto *Default =
+          llvm::dyn_cast<clang::CXXDefaultInitExpr>(Statement))
+    return containsPotentiallyThrowingOperation(Default->getExpr(), Context);
+
+  if (const auto *Call = llvm::dyn_cast<clang::CallExpr>(Statement)) {
+    if (Call->isUnevaluatedBuiltinCall(Context))
+      return false;
+    const clang::FunctionDecl *Callee = Call->getDirectCallee();
+    if (!Callee || !isKnownNothrow(*Callee))
+      return true;
+  }
+  if (const auto *Construction =
+          llvm::dyn_cast<clang::CXXConstructExpr>(Statement);
+      Construction && !isKnownNothrow(*Construction->getConstructor()))
+    return true;
+  if (llvm::isa<clang::CXXNewExpr, clang::CXXDeleteExpr,
+                clang::CXXDynamicCastExpr, clang::CXXThrowExpr>(Statement))
     return true;
   if (const auto *TypeId = llvm::dyn_cast<clang::CXXTypeidExpr>(Statement))
     return TypeId->isPotentiallyEvaluated();
@@ -94,9 +120,14 @@ ast::AstNode ClangAstMapper::makeNode(const clang::Stmt &Statement) const {
   const ast::AstNodeKind Kind = classifyAstNode(Statement);
   std::string Label = Statement.getStmtClassName();
 
+  Metadata.MayThrow =
+      llvm::isa<clang::CallExpr, clang::CXXConstructExpr, clang::CXXNewExpr,
+                clang::CXXDeleteExpr, clang::CXXDynamicCastExpr>(Statement);
   if (const auto *Call = llvm::dyn_cast<clang::CallExpr>(&Statement)) {
     if (const clang::FunctionDecl *Callee = Call->getDirectCallee()) {
       Metadata.DoesNotReturn = Callee->isNoReturn();
+      if (Metadata.DoesNotReturn)
+        Metadata.MayThrow = !isKnownNothrow(*Callee);
       const std::string Name = Callee->getQualifiedNameAsString();
       if (!Name.empty()) {
         Metadata.Name = Name;
@@ -113,10 +144,6 @@ ast::AstNode ClangAstMapper::makeNode(const clang::Stmt &Statement) const {
       llvm::isa<clang::OffsetOfExpr, clang::UnaryExprOrTypeTraitExpr,
                 clang::ExpressionTraitExpr, clang::CXXUuidofExpr,
                 clang::CXXNoexceptExpr, clang::RequiresExpr>(Statement);
-  Metadata.MayThrow =
-      llvm::isa<clang::CallExpr, clang::CXXConstructExpr, clang::CXXNewExpr,
-                clang::CXXDeleteExpr, clang::CXXDynamicCastExpr>(Statement);
-
   if (const auto *TypeId = llvm::dyn_cast<clang::CXXTypeidExpr>(&Statement)) {
     Metadata.MayThrow = TypeId->isPotentiallyEvaluated();
     Metadata.ChildrenAreUnevaluated = !TypeId->isPotentiallyEvaluated();
@@ -201,6 +228,8 @@ ast::AstNode ClangAstMapper::makeNode(const clang::Stmt &Statement) const {
         RangeFor->getLoopVarStmt(), Context);
     Semantics.IncrementMayThrow =
         containsPotentiallyThrowingOperation(RangeFor->getInc(), Context);
+    if (const clang::Expr *Range = RangeFor->getRangeInit())
+      Semantics.UsesArray = Range->getType()->isArrayType();
     Metadata.RangeFor = Semantics;
   }
 
@@ -239,8 +268,17 @@ ast::AstNode ClangAstMapper::makeNode(const clang::Stmt &Statement) const {
     }
   }
 
-  return ast::AstNode{Kind, std::move(Metadata),
-                      ast::AstNodeDisplay{std::move(Label)}};
+  ast::AstNodeDisplay Display{std::move(Label)};
+  const bool NeedsSourceSnippet =
+      llvm::isa<clang::CompoundAssignOperator, clang::ReturnStmt>(Statement);
+  if (NeedsSourceSnippet && Metadata.Source &&
+      Metadata.Source->EndOffset - Metadata.Source->BeginOffset <= 80) {
+    std::string Snippet = sourceText(Statement.getSourceRange());
+    if (Snippet.size() <= 80 &&
+        Snippet.find_first_of("\r\n") == std::string::npos)
+      Display.SourceSnippet = std::move(Snippet);
+  }
+  return ast::AstNode{Kind, std::move(Metadata), std::move(Display)};
 }
 
 ast::AstEdgeRole ClangAstMapper::edgeRole(const clang::DynTypedNode &Parent,

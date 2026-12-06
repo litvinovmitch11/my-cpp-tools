@@ -28,7 +28,7 @@ digraph CFG {
     f0_n6 -> f0_n8 [label="ready"];
     f0_n6 -> f0_n7 [label="suspend"];
     f0_n7 -> f0_n8 [label="resume"];
-    f0_n9 -> f0_n1 [label="throws"];
+    f0_n9 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83"];
     f0_n9 -> f0_n6;
     f0_n4 -> f0_n9;
     f0_n10 -> f0_n1;

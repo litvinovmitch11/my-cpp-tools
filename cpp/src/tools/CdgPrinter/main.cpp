@@ -66,7 +66,7 @@ int main(int argc, const char **argv) {
   const mycpptools::cdg::FunctionCdgGraphs CdgGraphs =
       mycpptools::cdg::buildFunctionCdgGraphs(CfgGraphs);
   const mycpptools::presentation::GraphDotSerializer Serializer;
-  const bool Serialized = Serializer.writeCdg(std::cout, CdgGraphs);
+  const bool Serialized = Serializer.writeCdg(std::cout, CfgGraphs, CdgGraphs);
   std::cout.flush();
   if (!Serialized || !std::cout) {
     llvm::errs() << "failed to write CDG graph\n";

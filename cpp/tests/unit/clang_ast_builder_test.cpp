@@ -69,11 +69,38 @@ static void collectsEveryMainFileInOneToolRun() {
   MYCPPTOOLS_EXPECT_EQ(Graphs[1].function().Definition->BeginOffset, 0U);
 }
 
+static void distinguishesNothrowRangeCallsFromTheirArguments() {
+  ast::FunctionAstGraphs Graphs;
+  MYCPPTOOLS_EXPECT_EQ(build({fixturePath("range_for_noexcept.cpp")}, Graphs),
+                       frontend::AstGraphBuildStatus::Success);
+  MYCPPTOOLS_EXPECT_EQ(Graphs.size(), 2U);
+
+  for (const auto &Function : Graphs) {
+    const bool HasThrowingArgument =
+        Function.function().Name == "sumRangeWithDefault";
+    bool FoundRange = false;
+    for (const auto &Node : Function.graph().nodes()) {
+      const auto &Semantics = Node.Payload.Metadata.RangeFor;
+      if (!Semantics)
+        continue;
+      FoundRange = true;
+      MYCPPTOOLS_EXPECT_EQ(Semantics->InitializationMayThrow,
+                           HasThrowingArgument);
+      MYCPPTOOLS_EXPECT_TRUE(Semantics->ConditionMayThrow);
+      MYCPPTOOLS_EXPECT_TRUE(!Semantics->ElementMayThrow);
+      MYCPPTOOLS_EXPECT_TRUE(!Semantics->IncrementMayThrow);
+    }
+    MYCPPTOOLS_EXPECT_TRUE(FoundRange);
+  }
+}
+
 int main() {
   return mycpptools::test::runTests({
       {"maps macro expansion ranges to the main file",
        mapsMacroExpansionRangesToTheMainFile},
       {"collects every main file in one tool run",
        collectsEveryMainFileInOneToolRun},
+      {"distinguishes nothrow range calls from their arguments",
+       distinguishesNothrowRangeCallsFromTheirArguments},
   });
 }

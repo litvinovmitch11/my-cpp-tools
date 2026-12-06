@@ -46,12 +46,12 @@ coverage](ast-model.md).
 | Branches | `if`, nested conditions, `&&`, `||`, `!`, and conditional expressions preserve branching | `branches`, `expressions` |
 | Assignment | Control-relevant RHS is evaluated before LHS, including assignment conditions | `expressions` |
 | Loops | Classic `for`, range-for, `while`, `do`/`while`, nesting, `break`, and `continue` | `loops`, `control_flow`, `range_for` |
-| Range protocol | High-level initialization, comparison, element access, and increment retain exceptional flow | `range_for` |
+| Range protocol | Initialization, comparison, element binding, and increment retain exceptional flow by phase. Known nonthrowing protocol calls contribute no exception edge | `range_for`, `range_for_noexcept` adapter fixture |
 | Switch | Cases, default, ranges, and fallthrough have explicit branch edges | `control_flow`, `switch_and_goto`, `clang_extensions` |
 | Labels and goto | Direct and indirect goto, address-taken labels, unresolved-label errors, and unreachable regions | `switch_and_goto`, `clang_extensions`, `exceptions_and_labels` |
 | Exceptions | `try`, typed and catch-all handlers, throw, rethrow, and nearest-handler routing | `exceptions_and_labels`, `range_for` |
 | Function try blocks | Constructor initialization is protected; constructor/destructor handlers implicitly rethrow on completion | `local_classes` |
-| Calls | Potentially throwing calls have exceptional flow; direct `[[noreturn]]` calls have no normal successor | `branches`, `unreachable` |
+| Calls | Potentially throwing calls have exceptional flow. A direct `[[noreturn]]` call preserves the outcome where control never returns, including when it can also throw | `branches`, `unreachable` |
 | Compile-time selection | Non-dependent `if constexpr` and builtin choice keep only the selected branch; dependent forms preserve both | `constexpr`, `templates_and_methods`, `clang_extensions` |
 | Lambdas | Capture initializers execute in the enclosing CFG; the lambda body remains opaque there | `lambdas` |
 | Coroutines | `co_await`, `co_yield`, and `co_return` use high-level suspend, resume, and transfer flow | `coroutines` |
