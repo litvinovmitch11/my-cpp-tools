@@ -1,4 +1,5 @@
-import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
+import { defineConfig, searchForWorkspaceRoot } from "vite";
 import react from "@vitejs/plugin-react";
 
 const analysisApiTarget =
@@ -13,6 +14,14 @@ export default defineConfig({
         host: "127.0.0.1",
         port: 5173,
         strictPort: true,
+        fs: {
+            allow: [
+                searchForWorkspaceRoot(
+                    fileURLToPath(new URL(".", import.meta.url)),
+                ),
+                fileURLToPath(new URL("../cpp/examples", import.meta.url)),
+            ],
+        },
         proxy: {
             "/api": analysisApiTarget,
         },

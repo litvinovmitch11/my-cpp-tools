@@ -127,6 +127,23 @@ describe("useAnalysisGraph", () => {
         );
     });
 
+    it("aborts a response for edited source before it reaches layout", async () => {
+        const request = deferred<string>();
+        mocks.buildAnalysisGraph.mockReturnValueOnce(request.promise);
+        const { result } = renderHook(() => useAnalysisGraph());
+
+        act(() => void result.current.build("old code"));
+        const signal = mocks.buildAnalysisGraph.mock
+            .calls[0]?.[2] as AbortSignal;
+        act(() => result.current.invalidate());
+        expect(signal.aborted).toBe(true);
+        expect(result.current.status).toBe("ready");
+
+        request.resolve("digraph stale {}");
+        await act(async () => request.promise);
+        expect(mocks.render).not.toHaveBeenCalled();
+    });
+
     it("maps Graphviz lifecycle states and errors", () => {
         mocks.graphviz.status = "loading";
         const { result, rerender } = renderHook(() => useAnalysisGraph());

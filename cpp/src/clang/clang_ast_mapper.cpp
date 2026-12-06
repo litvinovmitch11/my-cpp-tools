@@ -269,14 +269,19 @@ ast::AstNode ClangAstMapper::makeNode(const clang::Stmt &Statement) const {
   }
 
   ast::AstNodeDisplay Display{std::move(Label)};
-  const bool NeedsSourceSnippet =
+  const bool UsesSourceLabel =
       llvm::isa<clang::CompoundAssignOperator, clang::ReturnStmt>(Statement);
-  if (NeedsSourceSnippet && Metadata.Source &&
+  const bool IsExpression = llvm::isa<clang::Expr>(Statement);
+  if ((UsesSourceLabel || IsExpression) && Metadata.Source &&
       Metadata.Source->EndOffset - Metadata.Source->BeginOffset <= 80) {
     std::string Snippet = sourceText(Statement.getSourceRange());
     if (Snippet.size() <= 80 &&
-        Snippet.find_first_of("\r\n") == std::string::npos)
-      Display.SourceSnippet = std::move(Snippet);
+        Snippet.find_first_of("\r\n") == std::string::npos) {
+      if (UsesSourceLabel)
+        Display.SourceSnippet = Snippet;
+      if (IsExpression)
+        Display.ExpressionSnippet = std::move(Snippet);
+    }
   }
   return ast::AstNode{Kind, std::move(Metadata), std::move(Display)};
 }

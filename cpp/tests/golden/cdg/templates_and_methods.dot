@@ -6,6 +6,7 @@ digraph CDG {
   edge [color="#6B7280", penwidth="1.0", arrowsize="0.65", fontname="Arial", fontsize="9", fontcolor="#D4D4D4"];
   class="layered-cdg";
   subgraph cluster_0 {
+    id="cluster_0";
     label="maximum : ValueType (ValueType, ValueType)";
     color="#4B5563";
     fontcolor="#D4D4D4";
@@ -13,13 +14,13 @@ digraph CDG {
     margin="12";
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
-    f0_n2 [label="BinaryOperator >", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n2"];
-    f0_n3 [label="return Left < Right ? Right : Left", fillcolor="#4A3B16", id="f0_n3"];
-    f0_n4 [label="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n4"];
-    f0_n5 [label="DeclRefExpr Right", fillcolor="#1E3A5F", id="f0_n5"];
-    f0_n6 [label="DeclRefExpr Left", fillcolor="#1E3A5F", id="f0_n6"];
-    f0_n7 [label="return Left", fillcolor="#4A3B16", id="f0_n7"];
-    f0_n8 [label="DeclRefExpr Left", fillcolor="#1E3A5F", id="f0_n8"];
+    f0_n2 [label="sizeof(ValueType) > 1", node_detail="BinaryOperator >", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n2", source_range="99:120"];
+    f0_n3 [label="return Left < Right ? Right : Left", fillcolor="#4A3B16", id="f0_n3", source_range="126:160"];
+    f0_n4 [label="Left < Right", node_detail="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n4", source_range="133:145"];
+    f0_n5 [label="DeclRefExpr Right", fillcolor="#1E3A5F", id="f0_n5", source_range="148:153"];
+    f0_n6 [label="DeclRefExpr Left", fillcolor="#1E3A5F", id="f0_n6", source_range="156:160"];
+    f0_n7 [label="return Left", fillcolor="#4A3B16", id="f0_n7", source_range="164:175"];
+    f0_n8 [label="DeclRefExpr Left", fillcolor="#1E3A5F", id="f0_n8", source_range="171:175"];
     f0_n3 -> f0_n1 [class="cfg-edge", id="cfg_f0_e0"];
     f0_n4 -> f0_n5 [label="true", class="cfg-edge", id="cfg_f0_e1"];
     f0_n4 -> f0_n6 [label="false", class="cfg-edge", id="cfg_f0_e2"];
@@ -30,14 +31,15 @@ digraph CDG {
     f0_n8 -> f0_n7 [class="cfg-edge", id="cfg_f0_e7"];
     f0_n2 -> f0_n8 [label="false", class="cfg-edge", id="cfg_f0_e8"];
     f0_n0 -> f0_n2 [class="cfg-edge", id="cfg_f0_e9"];
-    f0_n4 -> f0_n5 [label="true", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e1", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f0_n4 -> f0_n6 [label="false", class="cdg-edge", id="cdg_f0_e1", key="cdg_f0_e1", cfgbranch="cfg_f0_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n4 -> f0_n5 [label="true", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e1", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
+    f0_n4 -> f0_n6 [label="false", class="cdg-edge", id="cdg_f0_e1", key="cdg_f0_e1", cfgbranch="cfg_f0_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
     f0_n2 -> f0_n3 [label="true", class="cdg-edge", id="cdg_f0_e2", key="cdg_f0_e2", cfgbranch="cfg_f0_e5", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f0_n2 -> f0_n4 [label="true", class="cdg-edge", id="cdg_f0_e3", key="cdg_f0_e3", cfgbranch="cfg_f0_e5", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n2 -> f0_n4 [label="true", class="cdg-edge", id="cdg_f0_e3", key="cdg_f0_e3", cfgbranch="cfg_f0_e5", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
     f0_n2 -> f0_n7 [label="false", class="cdg-edge", id="cdg_f0_e4", key="cdg_f0_e4", cfgbranch="cfg_f0_e8", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f0_n2 -> f0_n8 [label="false", class="cdg-edge", id="cdg_f0_e5", key="cdg_f0_e5", cfgbranch="cfg_f0_e8", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n2 -> f0_n8 [label="false", class="cdg-edge", id="cdg_f0_e5", key="cdg_f0_e5", cfgbranch="cfg_f0_e8", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
   }
   subgraph cluster_1 {
+    id="cluster_1";
     label="Counter::increment : int (int)";
     color="#4B5563";
     fontcolor="#D4D4D4";
@@ -45,9 +47,9 @@ digraph CDG {
     margin="12";
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n1"];
-    f1_n2 [label="Value += Amount", fillcolor="#1E3A5F", id="f1_n2"];
-    f1_n3 [label="return Value", fillcolor="#4A3B16", id="f1_n3"];
-    f1_n4 [label="ImplicitCastExpr", fillcolor="#1E3A5F", id="f1_n4"];
+    f1_n2 [label="Value += Amount", fillcolor="#1E3A5F", id="f1_n2", source_range="245:260"];
+    f1_n3 [label="return Value", fillcolor="#4A3B16", id="f1_n3", source_range="266:278"];
+    f1_n4 [label="ImplicitCastExpr", fillcolor="#1E3A5F", id="f1_n4", source_range="273:278"];
     f1_n3 -> f1_n1 [class="cfg-edge", id="cfg_f1_e0"];
     f1_n4 -> f1_n3 [class="cfg-edge", id="cfg_f1_e1"];
     f1_n2 -> f1_n4 [class="cfg-edge", id="cfg_f1_e2"];

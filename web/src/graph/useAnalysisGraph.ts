@@ -40,17 +40,21 @@ export function useAnalysisGraph() {
         [],
     );
 
+    const invalidate = useCallback(() => {
+        requestRef.current?.abort();
+        requestRef.current = null;
+        setRequestStatus("idle");
+        setRequestError(null);
+        clear();
+    }, [clear]);
+
     const selectKind = useCallback(
         (nextKind: AnalysisKind) => {
             if (nextKind === kind) return;
-            requestRef.current?.abort();
-            requestRef.current = null;
-            setRequestStatus("idle");
-            setRequestError(null);
-            clear();
+            invalidate();
             setKind(nextKind);
         },
-        [clear, kind],
+        [invalidate, kind],
     );
 
     const build = useCallback(
@@ -98,6 +102,7 @@ export function useAnalysisGraph() {
         error:
             requestError ?? (graphvizError ? { message: graphvizError } : null),
         build,
+        invalidate,
         restart,
     };
 }

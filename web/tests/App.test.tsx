@@ -4,6 +4,7 @@ import { App } from "../src/App";
 
 const mocks = vi.hoisted(() => ({
     build: vi.fn(),
+    invalidate: vi.fn(),
     restart: vi.fn(),
     selectKind: vi.fn(),
     state: {
@@ -48,6 +49,7 @@ vi.mock("../src/graph/useAnalysisGraph", () => ({
     useAnalysisGraph: () => ({
         ...mocks.state,
         build: mocks.build,
+        invalidate: mocks.invalidate,
         restart: mocks.restart,
         selectKind: mocks.selectKind,
     }),
@@ -108,6 +110,22 @@ describe("App", () => {
 
         fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
         expect(mocks.build).toHaveBeenCalledTimes(2);
+    });
+
+    it("loads an example and invalidates the graph without building", () => {
+        render(<App />);
+        fireEvent.change(
+            screen.getByRole("combobox", { name: "Load example" }),
+            {
+                target: { value: "range_for" },
+            },
+        );
+        const editor = screen.getByRole("textbox", { name: "C++ source" });
+        expect((editor as HTMLTextAreaElement).value).toContain(
+            "sumThrowingRange",
+        );
+        expect(mocks.invalidate).toHaveBeenCalledOnce();
+        expect(mocks.build).not.toHaveBeenCalled();
     });
 
     it("changes the editor font size within the toolbar", () => {

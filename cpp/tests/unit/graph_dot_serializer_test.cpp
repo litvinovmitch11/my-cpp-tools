@@ -21,6 +21,7 @@ static ast::FunctionAstGraph makeFunctionGraph() {
   ast::AstGraph Graph;
   ast::AstNodeMetadata FunctionMetadata;
   FunctionMetadata.ConcreteKind = "Function";
+  FunctionMetadata.Source = source::SourceRange{0, 10};
   const ast::AstNodeId Root = Graph.addNode(ast::AstNode{
       ast::AstNodeKind::FunctionDeclaration, std::move(FunctionMetadata),
       ast::AstNodeDisplay{"Function run"}});
@@ -59,14 +60,17 @@ static void writesStableAstPresentation() {
       "arrowsize=\"0.65\", fontname=\"Arial\", fontsize=\"9\", "
       "fontcolor=\"#D4D4D4\"];\n"
       "  subgraph cluster_0 {\n"
+      "    id=\"cluster_0\";\n"
       "    label=\"sample::run : void ()\";\n"
       "    color=\"#4B5563\";\n"
       "    fontcolor=\"#D4D4D4\";\n"
       "    style=\"rounded\";\n"
       "    margin=\"12\";\n"
-      "    f0_n0 [label=\"Function run\", fillcolor=\"#1E3A5F\"];\n"
-      "    f0_n1 [label=\"CompoundStmt\", fillcolor=\"#1F4D3A\"];\n"
-      "    f0_n0 -> f0_n1 [label=\"body\"];\n"
+      "    f0_n0 [label=\"Function run\", fillcolor=\"#1E3A5F\", "
+      "id=\"f0_n0\", source_range=\"0:10\"];\n"
+      "    f0_n1 [label=\"CompoundStmt\", fillcolor=\"#1F4D3A\", "
+      "id=\"f0_n1\"];\n"
+      "    f0_n0 -> f0_n1 [label=\"body\", id=\"ast_f0_e0\"];\n"
       "  }\n"
       "}\n";
   MYCPPTOOLS_EXPECT_EQ(Output.str(), Expected);
@@ -78,8 +82,11 @@ static cfg::FunctionCfgGraph makeCfgGraph() {
       cfg::CfgNode{cfg::CfgNodeKind::Entry, {}, cfg::CfgNodeDisplay{"Entry"}});
   const cfg::CfgNodeId Exit = Graph.addNode(
       cfg::CfgNode{cfg::CfgNodeKind::Exit, {}, cfg::CfgNodeDisplay{"Exit"}});
-  const cfg::CfgNodeId Condition = Graph.addNode(cfg::CfgNode{
-      cfg::CfgNodeKind::Condition, {}, cfg::CfgNodeDisplay{"ready"}});
+  cfg::CfgNodeMetadata Metadata;
+  Metadata.Source = source::SourceRange{4, 9};
+  const cfg::CfgNodeId Condition = Graph.addNode(
+      cfg::CfgNode{cfg::CfgNodeKind::Condition, Metadata,
+                   cfg::CfgNodeDisplay{"ready", "ImplicitCastExpr"}});
   (void)Graph.addNode(cfg::CfgNode{
       cfg::CfgNodeKind::Operation, {}, cfg::CfgNodeDisplay{"unreachable"}});
   Graph.setRoot(Entry);
@@ -120,23 +127,25 @@ static void writesStableCfgPresentation() {
       "arrowsize=\"0.65\", fontname=\"Arial\", fontsize=\"9\", "
       "fontcolor=\"#D4D4D4\"];\n"
       "  subgraph cluster_0 {\n"
+      "    id=\"cluster_0\";\n"
       "    label=\"sample::run : void ()\";\n"
       "    color=\"#4B5563\";\n"
       "    fontcolor=\"#D4D4D4\";\n"
       "    style=\"rounded\";\n"
       "    margin=\"12\";\n"
       "    f0_n0 [label=\"Entry\", shape=\"oval\", style=\"filled\", "
-      "fillcolor=\"#1E3A5F\"];\n"
+      "fillcolor=\"#1E3A5F\", id=\"f0_n0\"];\n"
       "    f0_n1 [label=\"Exit\", shape=\"oval\", style=\"filled\", "
-      "fillcolor=\"#1E3A5F\"];\n"
-      "    f0_n2 [label=\"ready\", shape=\"diamond\", style=\"filled\", "
-      "fillcolor=\"#1F4D3A\"];\n"
+      "fillcolor=\"#1E3A5F\", id=\"f0_n1\"];\n"
+      "    f0_n2 [label=\"ready\", node_detail=\"ImplicitCastExpr\", "
+      "shape=\"diamond\", style=\"filled\", "
+      "fillcolor=\"#1F4D3A\", id=\"f0_n2\", source_range=\"4:9\"];\n"
       "    f0_n3 [label=\"unreachable\", fillcolor=\"#1E3A5F\", "
       "style=\"dashed,filled\", color=\"#D4D4D4\", "
-      "fontcolor=\"#D4D4D4\"];\n"
-      "    f0_n0 -> f0_n2;\n"
-      "    f0_n2 -> f0_n1 [label=\"true\"];\n"
-      "    f0_n2 -> f0_n1 [label=\"false\"];\n"
+      "fontcolor=\"#D4D4D4\", id=\"f0_n3\"];\n"
+      "    f0_n0 -> f0_n2 [id=\"cfg_f0_e0\"];\n"
+      "    f0_n2 -> f0_n1 [label=\"true\", id=\"cfg_f0_e1\"];\n"
+      "    f0_n2 -> f0_n1 [label=\"false\", id=\"cfg_f0_e2\"];\n"
       "  }\n"
       "}\n";
   MYCPPTOOLS_EXPECT_EQ(Output.str(), Expected);
@@ -213,7 +222,8 @@ static void stylesExceptionalCdgDependencies() {
           R"(label="throws", class="cdg-edge exceptional-control")") !=
       std::string::npos);
   MYCPPTOOLS_EXPECT_TRUE(
-      Output.str().find(R"(penwidth="1.5", style="dashed")") !=
+      Output.str().find(
+          R"(penwidth="1.5", sharedcfg="true", style="dashed")") !=
       std::string::npos);
 }
 

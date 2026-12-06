@@ -142,6 +142,7 @@ struct AstNodeMetadata {
 struct AstNodeDisplay {
   std::string Label;
   std::string SourceSnippet = {};
+  std::string ExpressionSnippet = {};
 };
 
 struct AstNode {

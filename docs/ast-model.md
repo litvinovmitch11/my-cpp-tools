@@ -202,13 +202,15 @@ DOT cluster labels combine the qualified name and signature so overloads remain
 visually distinguishable.
 
 Source ranges are half-open byte offsets `[begin, end)` into the main source
-file. Expansion locations are used for macros. Invalid ranges, ranges crossing
-files, and ranges outside the main file are omitted. Offsets refer to bytes,
-not Unicode code points or lines and columns.
+file. Macro ranges use expansion locations. Invalid ranges, ranges crossing
+files, and ranges outside the main file are omitted.
 
-The current DOT view intentionally exposes concise labels, node categories,
-function clusters, and semantic edge labels. It does not serialize every
-metadata field.
+The DOT view exposes concise labels, node categories, function clusters, and
+semantic edge labels. Each node has an `id` scoped to the result. A node with
+a non-empty range also carries `source_range="begin:end"`. The browser uses
+that range to connect the node to the editor and converts the byte offsets to
+Monaco positions for the submitted source. Nodes without a range remain
+selectable in the graph.
 
 ## What the test suite covers
 
@@ -265,7 +267,6 @@ The AST graph does not currently model:
 - a DOT shape that remains byte-identical across different Clang major
   versions.
 
-CFG and CDG construction are separate analysis stages. The CFG implementation
-is documented in [CFG graph model and coverage](cfg-model.md). Both stages use
-project-owned graph models and algorithms rather than `clang::CFG` or LLVM
-analysis passes.
+CFG and CDG construction use project-owned graph models and algorithms. See
+[CFG graph model and coverage](cfg-model.md) and
+[CDG model and semantics](cdg-model.md) for the downstream contracts.

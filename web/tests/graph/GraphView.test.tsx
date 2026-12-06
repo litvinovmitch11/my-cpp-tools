@@ -16,8 +16,10 @@ const firstGraph = {
 const multipleGraphs = {
     renderId: 2,
     svg: `<svg viewBox="0 0 100 100">
-        <g class="cluster" data-bounds="0 0 40 40"><text>first()</text></g>
-        <g class="cluster" data-bounds="0 0 40 40" data-translate="50 50"><text>second()</text></g>
+        <g id="cluster_0" class="cluster" data-bounds="0 0 40 40"><text>first()</text></g>
+        <g id="cluster_1" class="cluster" data-bounds="0 0 40 40" data-translate="50 50"><text>second()</text></g>
+        <g id="f0_n0" class="node"><text>first node</text></g>
+        <g id="f1_n0" class="node"><text>second node</text></g>
     </svg>`,
 };
 
@@ -142,15 +144,17 @@ describe("GraphView", () => {
         expect(zoom.textContent).toBe("100%");
     });
 
-    it("keeps a tall graph readable until the user fits the pane", () => {
+    it("fits a tall graph to the pane on its first render", () => {
         const tall = { renderId: 7, svg: '<svg viewBox="0 0 300 1100"></svg>' };
         const { container } = render(
             <GraphView result={tall} emptyMessage="Build a graph" />,
         );
         const canvas = container.querySelector<HTMLElement>(".graph-canvas");
-        expect(canvas?.style.minHeight).toBe("1100px");
-        fireEvent.click(screen.getByRole("button", { name: "Fit" }));
         expect(canvas?.style.minHeight).toBe("");
+        expect(
+            (screen.getByRole("button", { name: "Fit" }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(true);
         expect(canvas?.querySelector("svg")?.getAttribute("viewBox")).toBe(
             "0 0 300 1100",
         );

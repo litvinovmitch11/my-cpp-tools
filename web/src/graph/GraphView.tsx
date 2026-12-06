@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getZoomDirection } from "../keyboard/zoom";
 import { sanitizeSvg } from "./svg-sanitize";
 import type { LayoutResult } from "./types";
+import { sourceNodeTarget, useGraphSourceNodes } from "./useGraphSourceNodes";
 import {
     dependencyTarget,
     graphLayers,
@@ -27,14 +28,23 @@ type SvgBounds = {
 type Props = {
     result: LayoutResult | null;
     emptyMessage: string;
+    highlightedNodes?: ReadonlySet<string>;
+    revealHighlightedNode?: boolean;
+    onSelectNode?: (id: string | null) => void;
 };
 
-export function GraphView({ result, emptyMessage }: Props) {
+export function GraphView({
+    result,
+    emptyMessage,
+    highlightedNodes,
+    revealHighlightedNode = false,
+    onSelectNode,
+}: Props) {
     const [zoom, setZoom] = useState(minZoom);
-    const [fitToPane, setFitToPane] = useState(false);
     const [viewBoxSize, setViewBoxSize] = useState({ width: 0, height: 0 });
     const [regions, setRegions] = useState<GraphRegion[]>([]);
     const [focusedRegion, setFocusedRegion] = useState("all");
+    const fitToPane = focusedRegion === "all";
     const viewportRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
     const originalViewBoxRef = useRef("");
@@ -52,12 +62,26 @@ export function GraphView({ result, emptyMessage }: Props) {
         showAll,
         toggleShowAll,
     } = useControlDependencies(dependencies, canvasRef);
+    useGraphSourceNodes(
+        canvasRef,
+        result,
+        highlightedNodes,
+        revealHighlightedNode,
+    );
     const dependencyDisplay = showAll ? "all" : selection ? "selected" : "none";
+
+    const activateTarget = (value: EventTarget | null) => {
+        if (value instanceof Element && value.closest("g.cdg-edge")) return;
+        const node = sourceNodeTarget(value);
+        const dependency = dependencyTarget(value);
+        if (node || !dependency) onSelectNode?.(node?.id ?? null);
+        if (dependency) toggleSelection(dependency.id);
+        else setSelection(null);
+    };
 
     useEffect(() => {
         setZoom(minZoom);
         setFocusedRegion("all");
-        setFitToPane(false);
 
         const svg = canvasRef.current?.querySelector("svg");
         if (!svg) {
@@ -80,13 +104,31 @@ export function GraphView({ result, emptyMessage }: Props) {
         setRegions(nextRegions);
     }, [cleanMarkup, result?.renderId]);
 
+    useEffect(() => {
+        const svg = canvasRef.current?.querySelector("svg");
+        const cluster =
+            svg?.querySelectorAll("g.cluster")[Number(focusedRegion)];
+        const focusedFunction = graphFunctionIndex(cluster?.id);
+        for (const group of svg?.querySelectorAll(
+            "g.cluster, g.node, g.edge",
+        ) ?? []) {
+            const owner = graphFunctionIndex(group.id);
+            group.toggleAttribute(
+                "data-function-hidden",
+                focusedFunction !== undefined &&
+                    owner !== undefined &&
+                    owner !== focusedFunction,
+            );
+        }
+    }, [cleanMarkup, focusedRegion]);
+
     const changeZoom = useCallback((delta: number) => {
         setZoom((current) =>
             Math.min(maxZoom, Math.max(minZoom, current + delta)),
         );
     }, []);
 
-    const focusRegion = useCallback((value: string, fit = false) => {
+    const focusRegion = useCallback((value: string) => {
         const svg = canvasRef.current?.querySelector("svg");
         if (!svg) return;
 
@@ -99,7 +141,6 @@ export function GraphView({ result, emptyMessage }: Props) {
             }
             setFocusedRegion("all");
             setZoom(minZoom);
-            setFitToPane(fit);
             setViewBoxSize(getViewBoxSize(originalViewBox));
             viewportRef.current?.scrollTo?.({ left: 0, top: 0 });
             return;
@@ -122,7 +163,6 @@ export function GraphView({ result, emptyMessage }: Props) {
         );
         setFocusedRegion(value);
         setZoom(minZoom);
-        setFitToPane(false);
         setViewBoxSize({ width, height });
         viewportRef.current?.scrollTo?.({ left: 0, top: 0 });
     }, []);
@@ -137,10 +177,14 @@ export function GraphView({ result, emptyMessage }: Props) {
             )
                 .map((cluster, index) => ({
                     index,
+                    hidden: cluster.hasAttribute("data-function-hidden"),
                     bounds: cluster.getBoundingClientRect(),
                 }))
                 .filter(
-                    ({ bounds }) =>
+                    ({ bounds, hidden }) =>
+                        !hidden &&
+                        bounds.width > 0 &&
+                        bounds.height > 0 &&
                         clientX >= bounds.left &&
                         clientX <= bounds.right &&
                         clientY >= bounds.top &&
@@ -179,24 +223,27 @@ export function GraphView({ result, emptyMessage }: Props) {
             className="graph-view"
             data-testid="analysis-graph"
             onKeyDown={(event) => {
-                const target = dependencyTarget(event.target);
                 if (
-                    target &&
+                    (dependencyTarget(event.target) ||
+                        sourceNodeTarget(event.target)) &&
                     !event.ctrlKey &&
                     !event.metaKey &&
                     (event.key === "Enter" || event.key === " ")
                 ) {
                     event.preventDefault();
-                    toggleSelection(target.id);
+                    activateTarget(event.target);
                     return;
                 }
                 if (
                     event.key === "Escape" &&
-                    (focusedRegion !== "all" || selection) &&
+                    (focusedRegion !== "all" ||
+                        selection ||
+                        highlightedNodes?.size) &&
                     event.target instanceof Element &&
                     event.target.closest(".graph-viewport")
                 ) {
                     event.preventDefault();
+                    onSelectNode?.(null);
                     setSelection(null);
                     if (focusedRegion !== "all") focusRegion("all");
                     return;
@@ -284,7 +331,7 @@ export function GraphView({ result, emptyMessage }: Props) {
                     type="button"
                     className="graph-fit-button"
                     disabled={fitToPane && zoom === minZoom}
-                    onClick={() => focusRegion("all", true)}
+                    onClick={() => focusRegion("all")}
                 >
                     Fit
                 </button>
@@ -296,15 +343,14 @@ export function GraphView({ result, emptyMessage }: Props) {
                 tabIndex={0}
                 aria-label="Graph viewport. Double-click a function graph to focus it. Press Escape to show all graphs."
                 onPointerDown={(event) => {
-                    if (!dependencyTarget(event.target)) {
+                    if (
+                        !dependencyTarget(event.target) &&
+                        !sourceNodeTarget(event.target)
+                    ) {
                         event.currentTarget.focus({ preventScroll: true });
                     }
                 }}
-                onClick={(event) => {
-                    const target = dependencyTarget(event.target);
-                    if (target) toggleSelection(target.id);
-                    else setSelection(null);
-                }}
+                onClick={(event) => activateTarget(event.target)}
                 onDoubleClick={(event) =>
                     focusRegionAtPoint(event.clientX, event.clientY)
                 }
@@ -331,6 +377,12 @@ export function GraphView({ result, emptyMessage }: Props) {
             </div>
         </div>
     );
+}
+
+function graphFunctionIndex(id: string | undefined) {
+    return id?.match(
+        /^(?:cluster_|(?:ast_|cfg_|cdg_)?f)(\d+)(?:_[ne]\d+)?$/,
+    )?.[1];
 }
 
 function getViewBoxSize(viewBox: string) {

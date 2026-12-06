@@ -1,6 +1,8 @@
+import { mergeConfig } from "vite";
 import { defineConfig } from "vitest/config";
+import viteConfig from "./vite.config.ts";
 
-export default defineConfig({
+const testConfig = defineConfig({
     test: {
         environment: "jsdom",
         include: ["tests/**/*.test.{ts,tsx}"],
@@ -26,3 +28,5 @@ export default defineConfig({
         },
     },
 });
+
+export default mergeConfig(viteConfig, testConfig);
