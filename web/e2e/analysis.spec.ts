@@ -231,13 +231,19 @@ test("changes CDG layers without rebuilding or moving the focused CFG", async ({
 test("keeps range-for labels readable until fitting the whole graph", async ({
     page,
 }) => {
+    const code = readFileSync(resolve("../cpp/examples/range_for.cpp"), "utf8");
     await page.goto("/");
-    await setEditorCode(
-        page,
-        readFileSync(resolve("../cpp/examples/range_for.cpp"), "utf8"),
-    );
+    await setEditorCode(page, code);
     await page.getByRole("radio", { name: "CFG" }).check();
-    await page.getByRole("button", { name: "Build CFG" }).click();
+    const [request] = await Promise.all([
+        page.waitForRequest(
+            (request) =>
+                request.method() === "POST" &&
+                new URL(request.url()).pathname === "/api/v1/cfg",
+        ),
+        page.getByRole("button", { name: "Build CFG" }).click(),
+    ]);
+    expect(request.postDataJSON()).toEqual({ code });
 
     const graph = page.getByTestId("analysis-graph");
     const viewport = graph.getByTestId("graph-viewport");
@@ -532,7 +538,15 @@ test("scrolls and resizes long diagnostics", async ({ page }) => {
 async function setEditorCode(page: Page, code: string) {
     const editor = page.getByTestId("source-editor").locator(".monaco-editor");
     await expect(editor).toBeVisible();
+    // Paste fixtures verbatim without triggering Monaco's typing rules.
+    await page.context().grantPermissions(["clipboard-write"], {
+        origin: new URL(page.url()).origin,
+    });
+    await page.evaluate(
+        (source) => navigator.clipboard.writeText(source),
+        code,
+    );
     await editor.click();
     await page.keyboard.press("Control+A");
-    await page.keyboard.insertText(code);
+    await page.keyboard.press("Control+V");
 }
