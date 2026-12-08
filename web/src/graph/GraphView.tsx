@@ -15,10 +15,7 @@ import {
     dependencyTarget,
     useControlDependencies,
 } from "./useControlDependencies";
-
-const minZoom = 1;
-const maxZoom = 8;
-const zoomStep = 0.25;
+import { maxZoom, minZoom, useGraphZoom } from "./useGraphZoom";
 
 type GraphRegion = {
     functionIndex?: string;
@@ -34,7 +31,7 @@ type SvgBounds = {
 
 type Props = {
     result: LayoutResult | null;
-    emptyMessage: string;
+    emptyMessage?: string;
     highlightedNodes?: ReadonlySet<string>;
     revealHighlightedNode?: boolean;
     onSelectNode?: (id: string | null) => void;
@@ -47,11 +44,16 @@ export function GraphView({
     revealHighlightedNode = false,
     onSelectNode,
 }: Props) {
-    const [zoom, setZoom] = useState(minZoom);
     const [regions, setRegions] = useState<GraphRegion[]>([]);
     const [focusedRegion, setFocusedRegion] = useState("all");
+    const [helpOpen, setHelpOpen] = useState(false);
     const viewportRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
+    const { zoom, changeZoom, fit, onScroll } = useGraphZoom(
+        viewportRef,
+        canvasRef,
+        result?.renderId,
+    );
     const originalViewBoxRef = useRef("");
     const cleanMarkup = useMemo(
         () => ({ __html: result ? sanitizeSvg(result.svg) : "" }),
@@ -104,8 +106,8 @@ export function GraphView({
     };
 
     useEffect(() => {
-        setZoom(minZoom);
         setFocusedRegion("all");
+        setHelpOpen(false);
 
         const svg = canvasRef.current?.querySelector("svg");
         if (!svg) {
@@ -140,17 +142,6 @@ export function GraphView({
             );
         }
     }, [cleanMarkup, focusedFunction]);
-
-    const changeZoom = useCallback((delta: number) => {
-        setZoom((current) =>
-            Math.min(maxZoom, Math.max(minZoom, current + delta)),
-        );
-    }, []);
-
-    const fit = useCallback(() => {
-        setZoom(minZoom);
-        viewportRef.current?.scrollTo?.({ left: 0, top: 0 });
-    }, []);
 
     const focusRegion = useCallback(
         (value: string) => {
@@ -230,16 +221,40 @@ export function GraphView({
         if (!viewport) return;
 
         const onWheel = (event: WheelEvent) => {
-            if (!event.ctrlKey && !event.metaKey) return;
+            if ((!event.ctrlKey && !event.metaKey) || event.deltaY === 0)
+                return;
             event.preventDefault();
-            changeZoom(event.deltaY < 0 ? zoomStep : -zoomStep);
+            changeZoom(event.deltaY < 0 ? 1 : -1);
+        };
+        const onZoomKeyDown = (event: globalThis.KeyboardEvent) => {
+            if (
+                event.defaultPrevented ||
+                event.altKey ||
+                event.isComposing ||
+                viewport.closest("[hidden]") ||
+                (event.target instanceof Element &&
+                    event.target.closest(
+                        "input, textarea, select, [contenteditable], [data-font-target]",
+                    ))
+            )
+                return;
+            const direction = getZoomDirection(event);
+            if (direction === 0) return;
+            event.preventDefault();
+            changeZoom(direction);
         };
         viewport.addEventListener("wheel", onWheel, { passive: false });
-        return () => viewport.removeEventListener("wheel", onWheel);
+        window.addEventListener("keydown", onZoomKeyDown);
+        return () => {
+            viewport.removeEventListener("wheel", onWheel);
+            window.removeEventListener("keydown", onZoomKeyDown);
+        };
     }, [changeZoom, result?.renderId]);
 
     if (!result) {
-        return <div className="graph-empty">{emptyMessage}</div>;
+        return emptyMessage ? (
+            <div className="graph-empty">{emptyMessage}</div>
+        ) : null;
     }
 
     const onViewportKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -278,19 +293,21 @@ export function GraphView({
                             event.target.closest("g.cfg-edge")
                         )
                             viewportRef.current?.focus({ preventScroll: true });
-                        toggleDependencies();
+                        if (event.shiftKey) toggleDependenciesOnly();
+                        else toggleDependencies();
                     }
                     return;
                 case "f":
                     event.preventDefault();
-                    fit();
+                    if (event.shiftKey) focusRegion("all");
+                    else fit();
+                    return;
+                case "?":
+                    event.preventDefault();
+                    if (!event.repeat) setHelpOpen((open) => !open);
                     return;
             }
         }
-        const direction = getZoomDirection(event);
-        if (direction === 0) return;
-        event.preventDefault();
-        changeZoom(direction * zoomStep);
     };
 
     return (
@@ -302,11 +319,13 @@ export function GraphView({
                 layer={canShowDependencies ? layer : undefined}
                 onToggleDependencies={toggleDependencies}
                 onToggleDependenciesOnly={toggleDependenciesOnly}
+                helpOpen={helpOpen}
+                onHelpChange={setHelpOpen}
                 zoomPercent={Math.round(zoom * 100)}
                 canZoomIn={zoom < maxZoom}
                 canZoomOut={zoom > minZoom}
-                onZoomIn={() => changeZoom(zoomStep)}
-                onZoomOut={() => changeZoom(-zoomStep)}
+                onZoomIn={() => changeZoom(1)}
+                onZoomOut={() => changeZoom(-1)}
                 onFit={fit}
             />
             <div
@@ -316,6 +335,7 @@ export function GraphView({
                 tabIndex={0}
                 aria-label="Graph viewport"
                 onKeyDown={onViewportKeyDown}
+                onScroll={onScroll}
                 onPointerDown={(event) => {
                     if (
                         !dependencyTarget(event.target, layer) &&

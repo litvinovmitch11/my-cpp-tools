@@ -140,7 +140,7 @@ export function useControlDependencies(
 
     const toggleDependencies = () => {
         setSelection(null);
-        setLayer((previous) => (previous === "CFG" ? "Both" : "CFG"));
+        setLayer((previous) => (previous === "Both" ? "CFG" : "Both"));
     };
 
     const toggleDependenciesOnly = () => {

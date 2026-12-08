@@ -5,6 +5,7 @@ import {
     useState,
     type CSSProperties,
 } from "react";
+import { SplitPane } from "./SplitPane";
 import { Editor } from "./editor/Editor";
 import { GraphView } from "./graph/GraphView";
 import { mapSourceNodes, nodesAtOffset } from "./graph/sourceMapping";
@@ -149,7 +150,15 @@ export function App() {
     return (
         <div className="app">
             <div className="toolbar">
-                <span className="title">my-cpp-tools</span>
+                <button
+                    type="button"
+                    className="title"
+                    aria-label="my-cpp-tools — reload start screen"
+                    title="Reload start screen"
+                    onClick={() => window.location.reload()}
+                >
+                    my-cpp-tools
+                </button>
                 <fieldset
                     className="analysis-selector"
                     disabled={status !== "ready"}
@@ -183,7 +192,7 @@ export function App() {
                 )}
             </div>
 
-            <div className="split">
+            <SplitPane>
                 <div className="pane" data-font-target="editor">
                     <div className="pane-header pane-header-with-controls">
                         <span>Source</span>
@@ -266,7 +275,7 @@ export function App() {
                         )}
                     </div>
                     <div className="pane-body graph-pane">
-                        {error ? (
+                        {error && (
                             <div
                                 className="error-panel"
                                 role="alert"
@@ -288,18 +297,22 @@ export function App() {
                                     <pre>{error.diagnostics}</pre>
                                 )}
                             </div>
-                        ) : (
-                            <GraphView
-                                result={result}
-                                emptyMessage={getEmptyMessage(status, kind)}
-                                highlightedNodes={highlightedNodes}
-                                revealHighlightedNode={!selectedNode}
-                                onSelectNode={selectGraphNode}
-                            />
                         )}
+                        <GraphView
+                            key={kind}
+                            result={error ? null : result}
+                            emptyMessage={
+                                error
+                                    ? undefined
+                                    : getEmptyMessage(status, kind)
+                            }
+                            highlightedNodes={highlightedNodes}
+                            revealHighlightedNode={!selectedNode}
+                            onSelectNode={selectGraphNode}
+                        />
                     </div>
                 </div>
-            </div>
+            </SplitPane>
         </div>
     );
 }

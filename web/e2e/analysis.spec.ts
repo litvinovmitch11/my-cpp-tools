@@ -2,14 +2,14 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-test("builds and renders an AST by default", async ({ page }) => {
+test("builds and renders a CFG by default", async ({ page }) => {
     await page.goto("/");
     await setEditorCode(
         page,
         "int alpha_pipeline(int value) { return value + 42; }",
     );
 
-    await expect(page.getByRole("radio", { name: "AST" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "CFG" })).toBeChecked();
     await expect(
         page.getByRole("button", { name: "Build", exact: true }),
     ).toBeEnabled();
@@ -19,12 +19,7 @@ test("builds and renders an AST by default", async ({ page }) => {
     await expect(graph).toContainText("alpha_pipeline");
     const svg = graph.locator("svg");
     await expect(svg).toBeVisible();
-    if (process.env.CAPTURE_README_SCREENSHOT === "true") {
-        await page.screenshot({
-            path: resolve("../docs/assets/ast-viewer.png"),
-            fullPage: true,
-        });
-    }
+    await expect(graph).toContainText("Entry");
     expect(
         await svg.evaluate((element) =>
             window
@@ -78,6 +73,111 @@ test("builds and renders an AST by default", async ({ page }) => {
     ).toBe(true);
 });
 
+test("keeps the graph center in place when zooming and after panning", async ({
+    page,
+}) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    const viewport = page.getByTestId("graph-viewport");
+    const canvas = viewport.locator("svg");
+    await expect(canvas).toBeVisible();
+    const pointAtCenter = () =>
+        viewport.evaluate((element) => {
+            const bounds = element.getBoundingClientRect();
+            const svg = element.querySelector("svg")!;
+            const center = svg.createSVGPoint();
+            center.x = bounds.x + element.clientLeft + element.clientWidth / 2;
+            center.y = bounds.y + element.clientTop + element.clientHeight / 2;
+            const transform = svg.getScreenCTM()!;
+            const point = center.matrixTransform(transform.inverse());
+            return { x: point.x, y: point.y, scale: transform.a };
+        });
+    const expectSameCenter = async (
+        before: Awaited<ReturnType<typeof pointAtCenter>>,
+    ) => {
+        const after = await pointAtCenter();
+        expect(Math.abs(after.x - before.x) * after.scale).toBeLessThan(2);
+        expect(Math.abs(after.y - before.y) * after.scale).toBeLessThan(2);
+    };
+
+    const before = await pointAtCenter();
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    expect((await pointAtCenter()).scale).toBeGreaterThan(before.scale);
+    await expectSameCenter(before);
+
+    await viewport.evaluate((element) => element.scrollBy(12, 16));
+    const panned = await pointAtCenter();
+    const build = page.getByRole("button", { name: "Build", exact: true });
+    await build.focus();
+    await page.keyboard.press("Shift+Equal");
+    const zoom = page.getByRole("status", { name: "Graph zoom" });
+    await expect(zoom).toHaveText("150%");
+    await expectSameCenter(panned);
+    await page.keyboard.press("Control+Equal");
+    await expect(zoom).toHaveText("175%");
+
+    await canvas.evaluate((element) =>
+        element.setAttribute("data-before-rebuild", ""),
+    );
+    await build.click();
+    await expect(canvas).toBeVisible();
+    await expect(canvas).not.toHaveAttribute("data-before-rebuild");
+    await expect(zoom).toHaveText("175%");
+});
+
+test("reloads the start screen from the toolbar", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("radio", { name: "AST" }).check();
+    const example = page.getByRole("combobox", { name: "Load example" });
+    await example.selectOption("branches");
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    const graph = page.getByTestId("analysis-graph");
+    await expect(graph).toBeVisible();
+
+    await Promise.all([
+        page.waitForEvent("domcontentloaded"),
+        page
+            .getByRole("button", { name: "my-cpp-tools — reload start screen" })
+            .click(),
+    ]);
+    await expect(page.getByRole("radio", { name: "CFG" })).toBeChecked();
+    await expect(example).toHaveValue("");
+    await expect(graph).toHaveCount(0);
+});
+
+test("drags, expands and restores the source and graph panes", async ({
+    page,
+}) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    const graph = page.getByTestId("analysis-graph");
+    await expect(graph).toBeVisible();
+    const separator = page.getByRole("separator", {
+        name: "Resize source and graph",
+    });
+    await expect(separator).toHaveAttribute("aria-valuenow", "50");
+    const box = (await separator.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 90, box.y + 20, { steps: 5 });
+    await page.mouse.up();
+    const resized = await separator.getAttribute("aria-valuenow");
+    expect(Number(resized)).toBeLessThan(50);
+
+    await page.getByRole("button", { name: "Show only graph" }).click();
+    await expect(page.getByTestId("source-editor")).toBeHidden();
+    await expect(graph).toBeVisible();
+    await page.getByRole("button", { name: "Restore split view" }).click();
+    await expect(separator).toHaveAttribute("aria-valuenow", resized!);
+
+    await page.getByRole("button", { name: "Show only source" }).click();
+    await expect(graph).toBeHidden();
+    await page.getByRole("button", { name: "Restore split view" }).click();
+    await expect(graph).toBeVisible();
+    await separator.dblclick({ position: { x: box.width / 2, y: 20 } });
+    await expect(separator).toHaveAttribute("aria-valuenow", "50");
+});
+
 test("switches between graph kinds without retaining the old graph", async ({
     page,
 }) => {
@@ -87,9 +187,16 @@ test("switches between graph kinds without retaining the old graph", async ({
         "int choose(int value) { if (value > 0) return 1; return 0; }",
     );
 
+    await page.getByRole("radio", { name: "AST" }).check();
     await page.getByRole("button", { name: "Build", exact: true }).click();
     const graph = page.getByTestId("analysis-graph");
     await expect(graph).toContainText("IfStmt");
+    if (process.env.CAPTURE_README_SCREENSHOT === "true") {
+        await page.screenshot({
+            path: resolve("../docs/assets/ast-viewer.png"),
+            fullPage: true,
+        });
+    }
 
     await page.getByRole("radio", { name: "CFG" }).check();
     await expect(page.getByText("CFG graph")).toBeVisible();
@@ -217,10 +324,14 @@ test("toggles and inspects dependencies without rebuilding or moving the focused
     const zoom = analysis.getByRole("status", { name: "Graph zoom" });
     await expect(zoom).toHaveText("125%");
 
-    await toggleDependenciesOnly(page);
+    const only = analysis.getByRole("button", { name: "CDG only" });
+    await only.click();
+    await expect(only).toHaveAttribute("aria-pressed", "true");
     await expect(svg.locator("g.cfg-edge").first()).toBeHidden();
     await expect(dependencyEdges.first()).toBeVisible();
     await expect(zoom).toHaveText("125%");
+    await only.click();
+    await expect(dependencies).toHaveAttribute("aria-pressed", "true");
     await dependencies.click();
     await expect(dependencies).toHaveAttribute("aria-pressed", "false");
     await expect(svg.locator("g.cfg-edge").first()).toBeVisible();
@@ -245,8 +356,8 @@ test("toggles and inspects dependencies without rebuilding or moving the focused
         expect(bounds?.y).toBe(group?.y);
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(620);
     }
-    const help = analysis.getByLabel("Keyboard shortcuts");
-    await help.click();
+    const help = analysis.getByRole("button", { name: "Keyboard shortcuts" });
+    await viewport.press("Shift+Slash");
     await expect(
         analysis.getByText("Toggle dependencies", { exact: true }),
     ).toBeVisible();
@@ -254,6 +365,10 @@ test("toggles and inspects dependencies without rebuilding or moving the focused
     await expect(
         analysis.getByText("Toggle dependencies", { exact: true }),
     ).toBeHidden();
+    await help.click();
+    await viewport.click({ position: { x: 3, y: 3 } });
+    await expect(help).toHaveAttribute("aria-expanded", "false");
+    await expect(viewport).toBeFocused();
 });
 
 test("fits the complete range-for graph on build and lets the user zoom in", async ({
@@ -431,8 +546,7 @@ for (const kind of ["AST", "CFG"] as const) {
             page,
             "int choose(int x) {\n  // π 😀\n  if (x > 0)\n    return\n        42;\n  throw 0;\n}\n",
         );
-        if (kind !== "AST")
-            await page.getByRole("radio", { name: kind }).check();
+        await page.getByRole("radio", { name: kind }).check();
         await page.getByRole("button", { name: "Build", exact: true }).click();
 
         const graph = page.getByTestId("analysis-graph");
@@ -496,9 +610,7 @@ for (const kind of ["AST", "CFG"] as const) {
         page,
     }) => {
         await page.goto("/");
-        if (kind !== "AST") {
-            await page.getByRole("radio", { name: kind }).check();
-        }
+        await page.getByRole("radio", { name: kind }).check();
         await setEditorCode(page, "int broken(");
 
         const buildButton = page.getByRole("button", {
@@ -781,6 +893,7 @@ test("focuses one function graph from a multi-function result", async ({
         page,
         "int first() { return 1; } int second() { return 2; }",
     );
+    await page.getByRole("radio", { name: "AST" }).check();
     await page.getByRole("button", { name: "Build", exact: true }).click();
 
     const selector = page.getByRole("combobox", {
@@ -845,7 +958,7 @@ test("focuses one function graph from a multi-function result", async ({
         )
         .toBeGreaterThan(24);
 
-    await viewport.press("Escape");
+    await viewport.press("Shift+F");
     await expect(selector).toHaveValue("all");
     await expect(svg).toHaveAttribute("viewBox", completeViewBox ?? "");
     await expect(svg.locator("#cluster_0")).toBeVisible();
@@ -895,9 +1008,5 @@ async function setEditorCode(page: Page, code: string) {
 }
 
 async function toggleDependenciesOnly(page: Page) {
-    const graph = page.getByTestId("analysis-graph");
-    await graph.getByLabel("Dependency view").click();
-    await graph
-        .getByRole("button", { name: "Dependencies only", exact: true })
-        .click();
+    await page.getByTestId("graph-viewport").press("Shift+D");
 }

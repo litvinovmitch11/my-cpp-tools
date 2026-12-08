@@ -49,7 +49,8 @@ describe("useAnalysisGraph", () => {
             mocks.buildAnalysisGraph.mockReturnValueOnce(request.promise);
             const { result } = renderHook(() => useAnalysisGraph());
 
-            if (kind !== "ast") {
+            expect(result.current.kind).toBe("cfg");
+            if (kind !== "cfg") {
                 act(() => result.current.selectKind(kind));
             }
             act(() => void result.current.build("int main() {}"));
@@ -86,23 +87,23 @@ describe("useAnalysisGraph", () => {
         });
     });
 
-    it("clears state and ignores an AST response after selecting CFG", async () => {
-        const astRequest = deferred<string>();
-        mocks.buildAnalysisGraph.mockReturnValueOnce(astRequest.promise);
+    it("clears state and ignores a CFG response after selecting AST", async () => {
+        const cfgRequest = deferred<string>();
+        mocks.buildAnalysisGraph.mockReturnValueOnce(cfgRequest.promise);
         const { result } = renderHook(() => useAnalysisGraph());
 
         act(() => void result.current.build("first"));
         const signal = mocks.buildAnalysisGraph.mock.calls[0]?.[2] as
             AbortSignal | undefined;
-        act(() => result.current.selectKind("cfg"));
+        act(() => result.current.selectKind("ast"));
 
-        expect(result.current.kind).toBe("cfg");
+        expect(result.current.kind).toBe("ast");
         expect(result.current.status).toBe("ready");
         expect(signal?.aborted).toBe(true);
         expect(mocks.clear).toHaveBeenCalledTimes(2);
 
-        astRequest.resolve("digraph stale {}");
-        await act(async () => astRequest.promise);
+        cfgRequest.resolve("digraph stale {}");
+        await act(async () => cfgRequest.promise);
         expect(mocks.render).not.toHaveBeenCalled();
     });
 
@@ -124,7 +125,7 @@ describe("useAnalysisGraph", () => {
         await waitFor(() =>
             expect(mocks.render).toHaveBeenCalledWith(
                 "digraph current {}",
-                "ast",
+                "cdg",
             ),
         );
     });

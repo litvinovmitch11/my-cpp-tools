@@ -2,13 +2,7 @@ import { Graphviz } from "@hpcc-js/wasm-graphviz";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-    act,
-    fireEvent,
-    render,
-    screen,
-    waitFor,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { GraphView } from "../../src/graph/GraphView";
 import { layoutGraph } from "../../src/workers/layoutGraph";
@@ -96,15 +90,14 @@ describe("GraphView", () => {
         ).toBe(false);
 
         fireEvent.keyDown(viewport, { key: "+" });
-        const view = screen
-            .getByLabelText("Dependency view")
-            .closest("details")!;
-        view.open = true;
-        fireEvent.click(
-            screen.getByRole("button", { name: "Dependencies only" }),
-        );
-        expect(view.open).toBe(false);
+        const only = screen.getByRole("button", { name: "CDG only" });
+        fireEvent.click(only);
         expect(canvas?.getAttribute("data-graph-layer")).toBe("CDG");
+        expect(only.getAttribute("aria-pressed")).toBe("true");
+        expect(dependencies.getAttribute("aria-pressed")).toBe("false");
+        fireEvent.keyDown(viewport, { key: "D", shiftKey: true });
+        expect(dependencies.getAttribute("aria-pressed")).toBe("true");
+        fireEvent.keyDown(viewport, { key: "D", shiftKey: true });
         const node = screen.getByRole("button", {
             name: "Show controllers: skip",
         });
@@ -130,6 +123,8 @@ describe("GraphView", () => {
         expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
         expect(node.getAttribute("aria-pressed")).toBe("false");
         fireEvent.click(dependencies);
+        expect(canvas?.getAttribute("data-graph-layer")).toBe("Both");
+        fireEvent.click(dependencies);
         expect(canvas?.getAttribute("data-dependency-display")).toBe("none");
         expect(
             screen.queryByRole("button", { name: "Show controllers: skip" }),
@@ -138,6 +133,69 @@ describe("GraphView", () => {
         expect(
             screen.getByRole("status", { name: "Graph zoom" }).textContent,
         ).toBe("125%");
+    });
+
+    it("dismisses shortcut help without swallowing actions outside it", () => {
+        render(<GraphView result={firstGraph} emptyMessage="Build a graph" />);
+        const viewport = screen.getByTestId("graph-viewport");
+        const button = screen.getByRole("button", {
+            name: "Keyboard shortcuts",
+        });
+        fireEvent.keyDown(viewport, { key: "?", shiftKey: true });
+        expect(button.getAttribute("aria-expanded")).toBe("true");
+        fireEvent.pointerDown(screen.getByText("Fit all functions"));
+        expect(button.getAttribute("aria-expanded")).toBe("true");
+
+        const zoomIn = screen.getByRole("button", { name: "Zoom in" });
+        fireEvent.pointerDown(zoomIn);
+        fireEvent.click(zoomIn);
+        expect(button.getAttribute("aria-expanded")).toBe("false");
+        expect(
+            screen.getByRole("status", { name: "Graph zoom" }).textContent,
+        ).toBe("125%");
+
+        fireEvent.click(button);
+        fireEvent.keyDown(button, { key: "Escape" });
+        expect(button.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("keeps the visible center stable when zooming a panned graph", () => {
+        const { container } = render(
+            <GraphView result={firstGraph} emptyMessage="Build a graph" />,
+        );
+        const viewport = screen.getByTestId("graph-viewport");
+        Object.defineProperties(viewport, {
+            clientWidth: { value: 400 },
+            clientHeight: { value: 300 },
+        });
+        const canvas = container.querySelector<HTMLElement>(".graph-canvas")!;
+        const svg = canvas.querySelector("svg")!;
+        Object.defineProperty(svg, "getScreenCTM", {
+            value: () => {
+                const scale = Number.parseFloat(canvas.style.width) / 100;
+                const left = viewport.scrollLeft;
+                const top = viewport.scrollTop;
+                return { a: scale, b: 0, c: 0, d: scale, e: -left, f: -top };
+            },
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+        expect(viewport.scrollLeft).toBeCloseTo(50);
+        expect(viewport.scrollTop).toBeCloseTo(37.5);
+
+        viewport.scrollLeft = 80;
+        viewport.scrollTop = 70;
+        fireEvent.keyDown(viewport, { key: "+" });
+        expect(viewport.scrollLeft).toBeCloseTo(136);
+        expect(viewport.scrollTop).toBeCloseTo(114);
+
+        fireEvent.wheel(viewport, { deltaY: 100, ctrlKey: true });
+        expect(viewport.scrollLeft).toBeCloseTo(80);
+        expect(viewport.scrollTop).toBeCloseTo(70);
+
+        fireEvent.keyDown(viewport, { key: "f" });
+        expect(viewport.scrollLeft).toBe(0);
+        expect(viewport.scrollTop).toBe(0);
     });
 
     it("renders an empty state without graph controls", () => {
@@ -370,6 +428,20 @@ describe("GraphView", () => {
             ).toBe("0 0 100 100");
 
             fireEvent.change(selector, { target: { value: "0" } });
+            fireEvent.keyDown(viewport, { key: "+" });
+            fireEvent.keyDown(viewport, { key: "f" });
+            expect((selector as HTMLSelectElement).value).toBe("0");
+            expect(
+                screen.getByRole("status", { name: "Graph zoom" }).textContent,
+            ).toBe("100%");
+
+            fireEvent.keyDown(viewport, { key: "F", shiftKey: true });
+            expect((selector as HTMLSelectElement).value).toBe("all");
+            expect(
+                container.querySelector("svg")?.getAttribute("viewBox"),
+            ).toBe("0 0 100 100");
+
+            fireEvent.change(selector, { target: { value: "0" } });
             fireEvent.doubleClick(viewport, { clientX: 120, clientY: 120 });
             expect((selector as HTMLSelectElement).value).toBe("all");
         } finally {
@@ -406,7 +478,28 @@ describe("GraphView", () => {
         }
     });
 
-    it("ignores an unmodified wheel and resets for a new graph", async () => {
+    it("zooms with plain and modified plus while Build has focus", () => {
+        render(
+            <>
+                <button>Build</button>
+                <input aria-label="Source" />
+                <GraphView result={firstGraph} emptyMessage="Build a graph" />
+            </>,
+        );
+        const zoom = screen.getByRole("status", { name: "Graph zoom" });
+        const build = screen.getByRole("button", { name: "Build" });
+        build.focus();
+        fireEvent.keyDown(build, { key: "+", shiftKey: true });
+        expect(zoom.textContent).toBe("125%");
+        fireEvent.keyDown(build, { key: "=", ctrlKey: true });
+        expect(zoom.textContent).toBe("150%");
+        fireEvent.keyDown(screen.getByRole("textbox", { name: "Source" }), {
+            key: "+",
+        });
+        expect(zoom.textContent).toBe("150%");
+    });
+
+    it("retains zoom and scroll position through a rebuild", () => {
         const { rerender } = render(
             <GraphView result={firstGraph} emptyMessage="Build a graph" />,
         );
@@ -418,18 +511,24 @@ describe("GraphView", () => {
         });
         viewport.dispatchEvent(event);
         expect(event.defaultPrevented).toBe(false);
-
         fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+        viewport.scrollLeft = 32;
+        viewport.scrollTop = 24;
+        fireEvent.scroll(viewport);
+
+        rerender(<GraphView result={null} emptyMessage="Building" />);
         rerender(
             <GraphView
                 result={{ ...firstGraph, renderId: 2 }}
                 emptyMessage="Build a graph"
             />,
         );
-        await waitFor(() =>
-            expect(
-                screen.getByRole("status", { name: "Graph zoom" }).textContent,
-            ).toBe("100%"),
-        );
+
+        const nextViewport = screen.getByTestId("graph-viewport");
+        expect(
+            screen.getByRole("status", { name: "Graph zoom" }).textContent,
+        ).toBe("125%");
+        expect(nextViewport.scrollLeft).toBe(32);
+        expect(nextViewport.scrollTop).toBe(24);
     });
 });

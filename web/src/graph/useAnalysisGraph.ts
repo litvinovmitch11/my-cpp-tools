@@ -29,7 +29,7 @@ export function useAnalysisGraph() {
         restart,
     } = useGraphviz();
     const requestRef = useRef<AbortController | null>(null);
-    const [kind, setKind] = useState<AnalysisMode>("ast");
+    const [kind, setKind] = useState<AnalysisMode>("cfg");
     const [requestStatus, setRequestStatus] = useState<RequestStatus>("idle");
     const [requestError, setRequestError] = useState<AnalysisGraphError | null>(
         null,

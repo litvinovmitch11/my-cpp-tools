@@ -140,7 +140,8 @@ source ranges inherit them from the CFG.
 The browser worker computes the layout using only CFG edges, then routes
 control dependencies at the fixed node positions. A CFG build starts with
 only execution edges visible. **Dependencies** shows the control dependence
-layer on the same sanitized SVG. Its menu also offers **Dependencies only**.
+layer on the same sanitized SVG. Click **CDG only** or press `Shift+D` in
+the graph viewport to switch between the CDG-only view and the overlay.
 Selecting a CFG branch arrow in the overlay shows its dependents. Selecting
 a dependent node shows its controllers and highlights its source range
 when available. Clearing the selection restores every dependence in the

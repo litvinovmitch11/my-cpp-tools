@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { GraphLayer } from "./useControlDependencies";
 
 type Props = {
@@ -8,6 +8,8 @@ type Props = {
     layer?: GraphLayer;
     onToggleDependencies: () => void;
     onToggleDependenciesOnly: () => void;
+    helpOpen: boolean;
+    onHelpChange: (open: boolean) => void;
     zoomPercent: number;
     canZoomIn: boolean;
     canZoomOut: boolean;
@@ -23,6 +25,8 @@ export function GraphControls({
     layer,
     onToggleDependencies,
     onToggleDependenciesOnly,
+    helpOpen,
+    onHelpChange,
     zoomPercent,
     canZoomIn,
     canZoomOut,
@@ -30,6 +34,39 @@ export function GraphControls({
     onZoomOut,
     onFit,
 }: Props) {
+    const helpId = useId();
+    const helpRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (!helpOpen) return;
+
+        const closeOnOutsidePress = (event: PointerEvent) => {
+            if (
+                event.target instanceof Node &&
+                !helpRef.current?.contains(event.target)
+            )
+                onHelpChange(false);
+        };
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            event.preventDefault();
+            onHelpChange(false);
+            if (helpRef.current?.contains(document.activeElement))
+                helpRef.current.querySelector("button")?.focus();
+        };
+
+        document.addEventListener("pointerdown", closeOnOutsidePress, true);
+        document.addEventListener("keydown", closeOnEscape, true);
+        return () => {
+            document.removeEventListener(
+                "pointerdown",
+                closeOnOutsidePress,
+                true,
+            );
+            document.removeEventListener("keydown", closeOnEscape, true);
+        };
+    }, [helpOpen, onHelpChange]);
+
     return (
         <div
             className="graph-controls"
@@ -53,45 +90,28 @@ export function GraphControls({
             )}
             {layer && (
                 <div
-                    className="graph-dependency-controls"
+                    className="graph-layer-controls"
                     role="group"
                     aria-label="Control dependencies"
                 >
                     <button
                         type="button"
-                        aria-pressed={layer !== "CFG"}
+                        aria-pressed={layer === "Both"}
                         aria-keyshortcuts="D"
-                        title="Toggle control dependencies (D)"
+                        title="Toggle the dependency overlay (D)"
                         onClick={onToggleDependencies}
                     >
                         Dependencies
                     </button>
-                    <details
-                        className="graph-disclosure"
-                        name="graph-controls-menu"
-                        onKeyDown={closeOnEscape}
+                    <button
+                        type="button"
+                        aria-pressed={layer === "CDG"}
+                        aria-keyshortcuts="Shift+D"
+                        title="Toggle the CDG-only view (Shift+D)"
+                        onClick={onToggleDependenciesOnly}
                     >
-                        <summary
-                            aria-label="Dependency view"
-                            title="Dependency view"
-                        >
-                            ▾
-                        </summary>
-                        <div className="graph-popover">
-                            <button
-                                type="button"
-                                aria-pressed={layer === "CDG"}
-                                onClick={(event) => {
-                                    onToggleDependenciesOnly();
-                                    closeDisclosure(
-                                        event.currentTarget.closest("details"),
-                                    );
-                                }}
-                            >
-                                Dependencies only
-                            </button>
-                        </div>
-                    </details>
+                        CDG only
+                    </button>
                 </div>
             )}
             <div
@@ -127,18 +147,19 @@ export function GraphControls({
                     Fit
                 </button>
             </div>
-            <details
-                className="graph-disclosure graph-shortcuts"
-                name="graph-controls-menu"
-                onKeyDown={closeOnEscape}
-            >
-                <summary
+            <div className="graph-shortcuts" ref={helpRef}>
+                <button
+                    type="button"
                     aria-label="Keyboard shortcuts"
-                    title="Keyboard shortcuts"
+                    aria-controls={helpId}
+                    aria-expanded={helpOpen}
+                    aria-keyshortcuts="?"
+                    title="Keyboard shortcuts (?)"
+                    onClick={() => onHelpChange(!helpOpen)}
                 >
                     ?
-                </summary>
-                <div className="graph-popover">
+                </button>
+                <div className="graph-popover" id={helpId} hidden={!helpOpen}>
                     <p>
                         Click the graph background or tab to the graph to use
                         its shortcuts.
@@ -154,12 +175,24 @@ export function GraphControls({
                                     <kbd>D</kbd>
                                 </dt>
                                 <dd>Toggle dependencies</dd>
+                                <dt>
+                                    <kbd>Shift+D</kbd>
+                                </dt>
+                                <dd>Toggle CDG-only view</dd>
                             </>
                         )}
                         <dt>
                             <kbd>F</kbd>
                         </dt>
                         <dd>Fit current view</dd>
+                        <dt>
+                            <kbd>Shift+F</kbd>
+                        </dt>
+                        <dd>Fit all functions</dd>
+                        <dt>
+                            <kbd>?</kbd>
+                        </dt>
+                        <dd>Toggle keyboard shortcuts</dd>
                         <dt>
                             <kbd>+</kbd> / <kbd>−</kbd>
                         </dt>
@@ -170,19 +203,7 @@ export function GraphControls({
                         <dd>Clear selection, then show all functions</dd>
                     </dl>
                 </div>
-            </details>
+            </div>
         </div>
     );
-}
-
-function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
-    if (event.key !== "Escape" || !event.currentTarget.open) return;
-    event.preventDefault();
-    closeDisclosure(event.currentTarget);
-}
-
-function closeDisclosure(disclosure: HTMLDetailsElement | null) {
-    if (!disclosure) return;
-    disclosure.open = false;
-    disclosure.querySelector("summary")?.focus();
 }

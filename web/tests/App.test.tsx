@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
     restart: vi.fn(),
     selectKind: vi.fn(),
     state: {
-        kind: "ast" as "ast" | "cfg",
+        kind: "cfg" as "ast" | "cfg",
         status: "ready" as
             | "initializing"
             | "ready"
@@ -58,21 +58,21 @@ vi.mock("../src/graph/useAnalysisGraph", () => ({
 describe("App", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.state.kind = "ast";
+        mocks.state.kind = "cfg";
         mocks.state.status = "ready";
         mocks.state.result = null;
         mocks.state.error = null;
     });
 
-    it("selects AST by default and lets the user choose CFG", () => {
+    it("selects CFG by default and lets the user choose AST", () => {
         render(<App />);
 
         expect(
-            (screen.getByRole("radio", { name: "AST" }) as HTMLInputElement)
+            (screen.getByRole("radio", { name: "CFG" }) as HTMLInputElement)
                 .checked,
         ).toBe(true);
-        fireEvent.click(screen.getByRole("radio", { name: "CFG" }));
-        expect(mocks.selectKind).toHaveBeenCalledWith("cfg");
+        fireEvent.click(screen.getByRole("radio", { name: "AST" }));
+        expect(mocks.selectKind).toHaveBeenCalledWith("ast");
         expect(mocks.build).not.toHaveBeenCalled();
     });
 
@@ -152,7 +152,7 @@ describe("App", () => {
 
     it.each([
         ["initializing", "Loading Graphviz…"],
-        ["building", "Building AST…"],
+        ["building", "Building CFG…"],
         ["rendering", "Rendering graph…"],
     ] as const)("disables build while status is %s", (status, label) => {
         mocks.state.status = status;
