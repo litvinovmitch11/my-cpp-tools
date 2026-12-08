@@ -1,3 +1,4 @@
+#include "mycpptools/cfg/cfg_builder.hpp"
 #include "mycpptools/clang/ast_graph_builder.hpp"
 
 #include "support/test_support.hpp"
@@ -7,9 +8,12 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
+#include <variant>
 #include <vector>
 
 namespace ast = mycpptools::ast;
+namespace cfg = mycpptools::cfg;
 namespace frontend = mycpptools::clang_frontend;
 
 static std::string fixturePath(const std::string &Name) {
@@ -84,14 +88,356 @@ static void distinguishesNothrowRangeCallsFromTheirArguments() {
       if (!Semantics)
         continue;
       FoundRange = true;
-      MYCPPTOOLS_EXPECT_EQ(Semantics->InitializationMayThrow,
-                           HasThrowingArgument);
+      MYCPPTOOLS_EXPECT_EQ(Semantics->BeginMayThrow, HasThrowingArgument);
+      MYCPPTOOLS_EXPECT_TRUE(!Semantics->EndMayThrow);
+      MYCPPTOOLS_EXPECT_EQ(Semantics->Lookup, ast::RangeLookup::Member);
       MYCPPTOOLS_EXPECT_TRUE(Semantics->ConditionMayThrow);
       MYCPPTOOLS_EXPECT_TRUE(!Semantics->ElementMayThrow);
       MYCPPTOOLS_EXPECT_TRUE(!Semantics->IncrementMayThrow);
     }
     MYCPPTOOLS_EXPECT_TRUE(FoundRange);
   }
+}
+
+static const cfg::FunctionCfgGraph &controlGraph(std::string_view Name) {
+  static const auto Graphs = [] {
+    ast::FunctionAstGraphs AstGraphs;
+    const std::string Examples = MYCPPTOOLS_EXAMPLE_DIR;
+    MYCPPTOOLS_EXPECT_EQ(build({Examples + "/control_semantics.cpp",
+                                Examples + "/coroutines.cpp",
+                                Examples + "/exceptions_and_labels.cpp",
+                                Examples + "/templates_and_methods.cpp"},
+                               AstGraphs),
+                         frontend::AstGraphBuildStatus::Success);
+    auto Result = cfg::buildFunctionCfgGraphs(AstGraphs);
+    if (const auto *Error = std::get_if<cfg::CfgBuildError>(&Result))
+      throw mycpptools::test::Failure(Error->Message);
+    return std::get<cfg::FunctionCfgGraphs>(std::move(Result));
+  }();
+  for (const auto &Graph : Graphs) {
+    if (Graph.function().Name == Name)
+      return Graph;
+  }
+  throw mycpptools::test::Failure("missing CFG for " + std::string(Name));
+}
+
+static const cfg::CfgGraph::Edge &
+findEdge(const cfg::FunctionCfgGraph &Function, cfg::CfgEdgeKind Kind,
+         std::string_view SourceLabel, std::string_view TargetLabel) {
+  const auto &Graph = Function.graph();
+  for (const auto &Edge : Graph.edges()) {
+    if (Edge.Payload.Kind == Kind &&
+        Graph.node(Edge.Source).Payload.Display.Label == SourceLabel &&
+        Graph.node(Edge.Target).Payload.Display.Label == TargetLabel)
+      return Edge;
+  }
+  throw mycpptools::test::Failure("missing edge from " +
+                                  std::string(SourceLabel) + " to " +
+                                  std::string(TargetLabel));
+}
+
+static void preservesThrowingArmsAndSequencedOperands() {
+  const auto &Branch = controlGraph("throwingTestArm");
+  const auto &Throw =
+      findEdge(Branch, cfg::CfgEdgeKind::ExceptionBranch, "throw 1", "Exit");
+  MYCPPTOOLS_EXPECT_EQ(Branch.graph().outgoingEdges(Throw.Source).size(), 1U);
+
+  const auto &Shift = controlGraph("sequencedShift");
+  (void)findEdge(Shift, cfg::CfgEdgeKind::Flow, "Value++", "nextValue()");
+  const auto &Call = controlGraph("sequencedIndirectCall");
+  (void)findEdge(Call, cfg::CfgEdgeKind::Flow, "CallbackSlot", "nextValue()");
+
+  const auto &Cast = controlGraph("explicitConversion");
+  (void)findEdge(Cast, cfg::CfgEdgeKind::Flow, "Entry",
+                 "return static_cast<int>(Value)");
+  (void)findEdge(controlGraph("explicitReferenceConversion"),
+                 cfg::CfgEdgeKind::Flow, "Entry",
+                 "return static_cast<int &>(Value)");
+}
+
+static const cfg::CfgExpression &
+returnedExpression(const cfg::FunctionCfgGraph &Function,
+                   const cfg::CfgGraph::Edge &Incoming) {
+  const auto &Return = Function.graph().node(Incoming.Target).Payload;
+  MYCPPTOOLS_EXPECT_EQ(Return.Metadata.Transfer, cfg::CfgTransferKind::Return);
+  MYCPPTOOLS_EXPECT_TRUE(Return.Action && Return.Action->Expression);
+  return *Return.Action->Expression;
+}
+
+static void returnsEachConditionalReferenceDirectly() {
+  const auto &Function = controlGraph("conditionalReference");
+  const auto &True =
+      findEdge(Function, cfg::CfgEdgeKind::TrueBranch, "Flag", "return Left");
+  const auto &False =
+      findEdge(Function, cfg::CfgEdgeKind::FalseBranch, "Flag", "return Right");
+  MYCPPTOOLS_EXPECT_TRUE(True.Payload.Writes.empty());
+  MYCPPTOOLS_EXPECT_TRUE(False.Payload.Writes.empty());
+  const auto &Left = returnedExpression(Function, True);
+  const auto &Right = returnedExpression(Function, False);
+  MYCPPTOOLS_EXPECT_EQ(Left.Symbol, Function.parameters()[1].Symbol);
+  MYCPPTOOLS_EXPECT_EQ(Right.Symbol, Function.parameters()[2].Symbol);
+  MYCPPTOOLS_EXPECT_EQ(Left.Category, ast::ValueCategory::LValue);
+  MYCPPTOOLS_EXPECT_EQ(Right.Category, ast::ValueCategory::LValue);
+}
+
+static void retainsExceptionalArmsAndOmitsVoidResultWrites() {
+  const auto &Throwing = controlGraph("throwingValueArm");
+  (void)findEdge(Throwing, cfg::CfgEdgeKind::TrueBranch, "Flag", "nextValue()");
+  (void)findEdge(Throwing, cfg::CfgEdgeKind::ExceptionBranch, "nextValue()",
+                 "Exit");
+  const auto &Fallback =
+      findEdge(Throwing, cfg::CfgEdgeKind::FalseBranch, "Flag", "return Value");
+  const auto &Conversion = returnedExpression(Throwing, Fallback);
+  MYCPPTOOLS_EXPECT_EQ(Conversion.Kind, cfg::CfgExpressionKind::Conversion);
+  MYCPPTOOLS_EXPECT_EQ(Conversion.Type, "double");
+
+  const auto &ExplicitThrow = controlGraph("returnOrThrow");
+  (void)findEdge(ExplicitThrow, cfg::CfgEdgeKind::FalseBranch, "Flag",
+                 "throw 1");
+  (void)findEdge(ExplicitThrow, cfg::CfgEdgeKind::ExceptionBranch, "throw 1",
+                 "Exit");
+  (void)findEdge(ExplicitThrow, cfg::CfgEdgeKind::TrueBranch, "Flag",
+                 "return Value");
+
+  const auto &Void = controlGraph("conditionalVoidReturn");
+  (void)findEdge(Void, cfg::CfgEdgeKind::TrueBranch, "Flag", "consume(1)");
+  (void)findEdge(Void, cfg::CfgEdgeKind::FalseBranch, "Flag", "consume(2)");
+  (void)findEdge(Void, cfg::CfgEdgeKind::Flow, "consume(1)", "return");
+  (void)findEdge(Void, cfg::CfgEdgeKind::Flow, "consume(2)", "return");
+  for (const auto &Edge : Void.graph().edges())
+    MYCPPTOOLS_EXPECT_TRUE(Edge.Payload.Writes.empty());
+}
+
+static void splitsNestedReturnsAndKeepsEachPredicateEvaluation() {
+  const auto &Known = controlGraph("nestedKnownSelector");
+  const auto &Selected =
+      findEdge(Known, cfg::CfgEdgeKind::FalseBranch, "1 < 0", "return Left");
+  MYCPPTOOLS_EXPECT_EQ(Known.graph().outgoingEdges(Selected.Source).size(), 1U);
+  const auto Reachable = cfg::computeReachableNodes(Known);
+  for (const auto &Node : Known.graph().nodes()) {
+    if (Node.Payload.Display.Label == "return Right + 1")
+      MYCPPTOOLS_EXPECT_TRUE(!Reachable[Node.Id.value()]);
+  }
+
+  const auto &Repeated = controlGraph("nestedRepeatedSelector");
+  const auto &First = findEdge(Repeated, cfg::CfgEdgeKind::TrueBranch,
+                               "Left < Right", "return Right");
+  const auto &Second = findEdge(Repeated, cfg::CfgEdgeKind::TrueBranch,
+                                "Left < Right", "return 1");
+  const auto &Reevaluate = findEdge(Repeated, cfg::CfgEdgeKind::FalseBranch,
+                                    "Left < Right", "Left < Right");
+  (void)findEdge(Repeated, cfg::CfgEdgeKind::FalseBranch, "Left < Right",
+                 "return Right + 1");
+  MYCPPTOOLS_EXPECT_EQ(Reevaluate.Source, First.Source);
+  MYCPPTOOLS_EXPECT_EQ(Reevaluate.Target, Second.Source);
+  for (const auto &Edge : Repeated.graph().edges())
+    MYCPPTOOLS_EXPECT_TRUE(Edge.Payload.Writes.empty());
+
+  const auto &Converted = controlGraph("nestedConvertedValue");
+  const auto &ConvertedArm =
+      findEdge(Converted, cfg::CfgEdgeKind::TrueBranch, "Inner", "return A");
+  const auto &Result = returnedExpression(Converted, ConvertedArm);
+  MYCPPTOOLS_EXPECT_EQ(Result.Kind, cfg::CfgExpressionKind::Conversion);
+  MYCPPTOOLS_EXPECT_EQ(Result.Type, "double");
+
+  (void)findEdge(controlGraph("selectorWithSideEffect"), cfg::CfgEdgeKind::Flow,
+                 "Flag = false", "1 < 0");
+}
+
+static void nestedConditionalInitializersShareOneResult() {
+  const auto &Converted = controlGraph("nestedConvertedInitializer");
+  const auto &Inner = findEdge(Converted, cfg::CfgEdgeKind::TrueBranch, "Inner",
+                               "const double Result = %0");
+  const auto &Outer = findEdge(Converted, cfg::CfgEdgeKind::FalseBranch,
+                               "Outer", "const double Result = %0");
+  MYCPPTOOLS_EXPECT_EQ(Inner.Payload.Writes.size(), 1U);
+  MYCPPTOOLS_EXPECT_EQ(Outer.Payload.Writes.size(), 1U);
+  MYCPPTOOLS_EXPECT_EQ(Inner.Payload.Writes.front().Destination,
+                       Outer.Payload.Writes.front().Destination);
+  const auto &Conversion = Inner.Payload.Writes.front().Expression;
+  MYCPPTOOLS_EXPECT_EQ(Conversion.Kind, cfg::CfgExpressionKind::Conversion);
+  MYCPPTOOLS_EXPECT_EQ(Conversion.Type, "double");
+  MYCPPTOOLS_EXPECT_EQ(cfg::displayExpression(Conversion), "A");
+}
+
+static void modelsTheImplicitReceiverInMemberAccess() {
+  const auto &Method = controlGraph("increment");
+  const auto &Return = findEdge(Method, cfg::CfgEdgeKind::Flow,
+                                "Value += Amount", "return this->Value");
+  const auto &Action = Method.graph().node(Return.Target).Payload.Action;
+  MYCPPTOOLS_EXPECT_TRUE(Action && Action->Expression);
+  const auto &Conversion = *Action->Expression;
+  MYCPPTOOLS_EXPECT_EQ(Conversion.Operands.size(), 1U);
+  const auto &Member = Conversion.Operands.front();
+  MYCPPTOOLS_EXPECT_EQ(Member.Kind, cfg::CfgExpressionKind::Member);
+  MYCPPTOOLS_EXPECT_EQ(Member.Operands.size(), 1U);
+  MYCPPTOOLS_EXPECT_EQ(Member.Operands.front().Kind,
+                       cfg::CfgExpressionKind::This);
+}
+
+static void routesExceptionsFromDefaultArguments() {
+  const auto &Uncaught = controlGraph("defaultArgumentTermination");
+  const auto &Stop = findEdge(Uncaught, cfg::CfgEdgeKind::ExceptionBranch,
+                              "default argument", "std::terminate");
+  MYCPPTOOLS_EXPECT_EQ(Uncaught.graph().node(Stop.Target).Payload.Kind,
+                       cfg::CfgNodeKind::NoReturn);
+
+  const auto &Caught = controlGraph("defaultArgumentCaught");
+  (void)findEdge(Caught, cfg::CfgEdgeKind::ExceptionBranch, "default argument",
+                 "exception dispatch");
+  for (const auto &Node : Caught.graph().nodes())
+    MYCPPTOOLS_EXPECT_TRUE(Node.Payload.Kind != cfg::CfgNodeKind::NoReturn);
+}
+
+static void preservesRangeTypesAndBindingIdentities() {
+  const auto &Structured = controlGraph("structuredRange");
+  for (const auto &Node : Structured.graph().nodes()) {
+    if (!Node.Payload.Action || Node.Payload.Action->Bindings.empty())
+      continue;
+    const auto &Bindings = Node.Payload.Action->Bindings;
+    MYCPPTOOLS_EXPECT_EQ(Bindings.size(), 2U);
+    MYCPPTOOLS_EXPECT_EQ(Bindings[0].Text, "Left");
+    MYCPPTOOLS_EXPECT_EQ(Bindings[1].Text, "Right");
+    MYCPPTOOLS_EXPECT_TRUE(Bindings[0].Symbol && Bindings[1].Symbol);
+    MYCPPTOOLS_EXPECT_TRUE(Bindings[0].Symbol != Bindings[1].Symbol);
+
+    const auto Next = Structured.graph().outgoingEdges(Node.Id).front();
+    const auto &Body =
+        Structured.graph().node(Structured.graph().edge(Next).Target);
+    MYCPPTOOLS_EXPECT_TRUE(Body.Payload.Action &&
+                           Body.Payload.Action->Expression);
+    MYCPPTOOLS_EXPECT_EQ(Body.Payload.Action->Expression->Operands.size(), 2U);
+    MYCPPTOOLS_EXPECT_EQ(Body.Payload.Action->Expression->Operands[0].Symbol,
+                         Bindings[0].Symbol);
+    const auto &Right = Body.Payload.Action->Expression->Operands[1];
+    MYCPPTOOLS_EXPECT_EQ(Right.Operands.size(), 1U);
+    MYCPPTOOLS_EXPECT_EQ(Right.Operands[0].Symbol, Bindings[1].Symbol);
+    const auto &Matrix = controlGraph("matrixRange");
+    (void)findEdge(Matrix, cfg::CfgEdgeKind::Flow, "int (&Row)[3] = *%begin1",
+                   "++Row[0]");
+    return;
+  }
+  throw mycpptools::test::Failure("missing structured binding action");
+}
+
+static void modelsDependentRangeOutcomes() {
+  const auto &Array = controlGraph("dependentArrayRange");
+  (void)findEdge(Array, cfg::CfgEdgeKind::Flow, "int * %end2 = %range0 + N",
+                 "%begin1 != %end2");
+  for (const auto &Edge : Array.graph().edges())
+    MYCPPTOOLS_EXPECT_TRUE(Edge.Payload.Kind !=
+                           cfg::CfgEdgeKind::ExceptionBranch);
+  const auto &Unknown = controlGraph("dependentProtocol");
+  (void)findEdge(Unknown, cfg::CfgEdgeKind::ExceptionBranch, "%begin1 != %end2",
+                 "Exit");
+}
+
+static void usesTheResumedCoroutineValueAsTheCondition() {
+  const auto &Await = controlGraph("awaitInCondition");
+  const auto &Graph = Await.graph();
+  for (const auto &Edge : Graph.edges()) {
+    if (Edge.Payload.Writes.empty())
+      continue;
+    const auto &Write = Edge.Payload.Writes.front();
+    if (Write.Expression.Text != "resume result")
+      continue;
+    const auto &Action = Graph.node(Edge.Target).Payload.Action;
+    MYCPPTOOLS_EXPECT_TRUE(Action && Action->Expression &&
+                           Action->Expression->Value);
+    MYCPPTOOLS_EXPECT_EQ(*Action->Expression->Value, Write.Destination);
+    MYCPPTOOLS_EXPECT_EQ(Action->Kind, cfg::CfgActionKind::Test);
+    return;
+  }
+  throw mycpptools::test::Failure("missing coroutine result");
+}
+
+static void omitsFilePathsFromAnonymousTypeSpellings() {
+  const std::string Path = std::string(MYCPPTOOLS_EXAMPLE_DIR) + "/lambdas.cpp";
+  ast::FunctionAstGraphs AstGraphs;
+  MYCPPTOOLS_EXPECT_EQ(build({Path}, AstGraphs),
+                       frontend::AstGraphBuildStatus::Success);
+  bool SawLambdaType = false;
+  for (const auto &Function : AstGraphs) {
+    for (const auto &Node : Function.graph().nodes()) {
+      const auto &Metadata = Node.Payload.Metadata;
+      if (Metadata.TypeName) {
+        SawLambdaType |=
+            Metadata.TypeName->find("(lambda)") != std::string::npos;
+        MYCPPTOOLS_EXPECT_TRUE(Metadata.TypeName->find(Path) ==
+                               std::string::npos);
+      }
+      MYCPPTOOLS_EXPECT_TRUE(Metadata.Declarator.find(Path) ==
+                             std::string::npos);
+    }
+  }
+  MYCPPTOOLS_EXPECT_TRUE(SawLambdaType);
+
+  const auto &Contextual = controlGraph("contextualSourceName");
+  const std::string Example =
+      std::string(MYCPPTOOLS_EXAMPLE_DIR) + "/control_semantics.cpp";
+  const auto &Direct = controlGraph("directSourceName");
+  (void)findEdge(Direct, cfg::CfgEdgeKind::Flow, "Entry", "return SOURCE_NAME");
+  bool SawMacro = false;
+  for (const auto &Node : Contextual.graph().nodes()) {
+    const auto &Label = Node.Payload.Display.Label;
+    SawMacro |= Label.find("SOURCE_NAME") != std::string::npos;
+    MYCPPTOOLS_EXPECT_TRUE(Label.find(Example) == std::string::npos);
+  }
+  MYCPPTOOLS_EXPECT_TRUE(SawMacro);
+}
+
+static void separatesKnownThrowsFromUnknownCallExceptions() {
+  const auto &Function = controlGraph("parseOrDefault");
+  const auto &Graph = Function.graph();
+  const auto &Caught = findEdge(Function, cfg::CfgEdgeKind::ExceptionBranch,
+                                "throw Value", "return 0");
+  MYCPPTOOLS_EXPECT_EQ(Caught.Payload.Label,
+                       std::optional<std::string>("catch int"));
+  MYCPPTOOLS_EXPECT_EQ(Graph.outgoingEdges(Caught.Source).size(), 1U);
+  const auto &Unknown = findEdge(Function, cfg::CfgEdgeKind::ExceptionBranch,
+                                 "parse(Value)", "exception dispatch");
+  MYCPPTOOLS_EXPECT_EQ(Graph.outgoingEdges(Unknown.Target).size(), 2U);
+  (void)findEdge(Function, cfg::CfgEdgeKind::ExceptionBranch,
+                 "exception dispatch", "Exit");
+  for (const auto &Node : Graph.nodes()) {
+    MYCPPTOOLS_EXPECT_TRUE(Node.Payload.Display.Label != "catch int");
+    MYCPPTOOLS_EXPECT_TRUE(Node.Payload.Display.Label != "int");
+  }
+}
+
+static void resolvesOrderedHandlersAndPreservesRealCatchInitialization() {
+  const auto &Known = controlGraph("firstMatchingHandler");
+  const auto &Caught =
+      findEdge(Known, cfg::CfgEdgeKind::ExceptionBranch, "throw 7",
+               "const int &Error = exception object");
+  const auto &Action = Known.graph().node(Caught.Target).Payload.Action;
+  MYCPPTOOLS_EXPECT_TRUE(Action && Action->Expression && Action->Binding);
+  MYCPPTOOLS_EXPECT_EQ(Action->Kind, cfg::CfgActionKind::Declare);
+  MYCPPTOOLS_EXPECT_EQ(Action->Expression->Kind,
+                       cfg::CfgExpressionKind::CaughtException);
+  MYCPPTOOLS_EXPECT_EQ(Action->Binding->Text, "Error");
+  const auto Reachable = cfg::computeReachableNodes(Known);
+  for (const auto &Node : Known.graph().nodes()) {
+    MYCPPTOOLS_EXPECT_TRUE(Node.Payload.Display.Label != "exception dispatch");
+    if (Node.Payload.Display.Label == "return -1" ||
+        Node.Payload.Display.Label == "return -2")
+      MYCPPTOOLS_EXPECT_TRUE(!Reachable[Node.Id.value()]);
+  }
+
+  const auto &Empty = controlGraph("emptyHandler");
+  const auto &Direct =
+      findEdge(Empty, cfg::CfgEdgeKind::ExceptionBranch, "throw 7", "return 0");
+  MYCPPTOOLS_EXPECT_EQ(Direct.Payload.Label,
+                       std::optional<std::string>("catch int"));
+
+  const auto &Copy = controlGraph("catchByValueWithoutName");
+  const auto &Terminated = findEdge(
+      Copy, cfg::CfgEdgeKind::ExceptionBranch,
+      "copy exception object to unnamed ErrorObject", "std::terminate");
+  const auto &Declaration = Copy.graph().node(Terminated.Source).Payload.Action;
+  MYCPPTOOLS_EXPECT_TRUE(Declaration && Declaration->Expression);
+  MYCPPTOOLS_EXPECT_EQ(Declaration->Expression->Kind,
+                       cfg::CfgExpressionKind::CaughtException);
 }
 
 int main() {
@@ -102,5 +448,30 @@ int main() {
        collectsEveryMainFileInOneToolRun},
       {"distinguishes nothrow range calls from their arguments",
        distinguishesNothrowRangeCallsFromTheirArguments},
+      {"preserves throwing arms and sequenced operands",
+       preservesThrowingArmsAndSequencedOperands},
+      {"returns each conditional reference directly",
+       returnsEachConditionalReferenceDirectly},
+      {"retains exceptional arms and omits void result writes",
+       retainsExceptionalArmsAndOmitsVoidResultWrites},
+      {"splits nested returns and keeps each predicate evaluation",
+       splitsNestedReturnsAndKeepsEachPredicateEvaluation},
+      {"nested conditional initializers share one result",
+       nestedConditionalInitializersShareOneResult},
+      {"models the implicit receiver in member access",
+       modelsTheImplicitReceiverInMemberAccess},
+      {"routes exceptions from default arguments",
+       routesExceptionsFromDefaultArguments},
+      {"preserves range types and binding identities",
+       preservesRangeTypesAndBindingIdentities},
+      {"models dependent range outcomes", modelsDependentRangeOutcomes},
+      {"uses the resumed coroutine value as the condition",
+       usesTheResumedCoroutineValueAsTheCondition},
+      {"omits file paths from anonymous type spellings",
+       omitsFilePathsFromAnonymousTypeSpellings},
+      {"separates known throws from unknown call exceptions",
+       separatesKnownThrowsFromUnknownCallExceptions},
+      {"resolves ordered handlers and preserves real catch initialization",
+       resolvesOrderedHandlersAndPreservesRealCatchInitialization},
   });
 }

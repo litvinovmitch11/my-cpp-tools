@@ -77,10 +77,12 @@ target_include_directories(clang_ast_builder_test PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 target_compile_definitions(clang_ast_builder_test PRIVATE
+    MYCPPTOOLS_EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/examples"
     MYCPPTOOLS_AST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ast"
 )
 target_link_libraries(clang_ast_builder_test PRIVATE
     mycpptools::clang_ast
+    mycpptools::cfg
     clangTooling
 )
 add_test(NAME unit.clang_ast_builder COMMAND clang_ast_builder_test)
@@ -99,6 +101,7 @@ set(MYCPPTOOLS_EXAMPLES
     clang_extensions
     constexpr
     control_flow
+    control_semantics
     coroutines
     empty
     exceptions_and_labels

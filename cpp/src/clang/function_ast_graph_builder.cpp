@@ -5,6 +5,7 @@
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ASTTypeTraits.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/Expr.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/Stmt.h"
 #include "llvm/Support/Casting.h"
@@ -61,6 +62,14 @@ public:
 
     ParentStack.pop_back();
     return true;
+  }
+
+  bool TraverseInitListExpr(clang::InitListExpr *List,
+                            DataRecursionQueue *Queue = nullptr) {
+    // Use subobject order, including implicit initialization, for analysis.
+    auto *Semantic = List->getSemanticForm();
+    return Base::TraverseSynOrSemInitListExpr(Semantic ? Semantic : List,
+                                              Queue);
   }
 
 private:

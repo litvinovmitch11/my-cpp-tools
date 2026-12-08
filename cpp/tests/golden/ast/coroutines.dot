@@ -39,4 +39,41 @@ digraph AST {
     f0_n9 -> f0_n12 [label="argument", id="ast_f0_e11"];
     f0_n2 -> f0_n13 [id="ast_f0_e12"];
   }
+  subgraph cluster_1 {
+    id="cluster_1";
+    label="awaitInCondition : Task (void)";
+    color="#4B5563";
+    fontcolor="#D4D4D4";
+    style="rounded";
+    margin="12";
+    f1_n0 [label="Function awaitInCondition", fillcolor="#1E3A5F", id="f1_n0", source_range="541:626"];
+    f1_n1 [label="CoroutineBodyStmt", fillcolor="#1F4D3A", id="f1_n1", source_range="565:626"];
+    f1_n2 [label="CompoundStmt", fillcolor="#1F4D3A", id="f1_n2", source_range="565:626"];
+    f1_n3 [label="IfStmt", fillcolor="#1F4D3A", id="f1_n3", source_range="569:609"];
+    f1_n4 [label="ExprWithCleanups", fillcolor="#4A3B16", id="f1_n4", source_range="573:594"];
+    f1_n5 [label="CoawaitExpr", fillcolor="#4A3B16", id="f1_n5", source_range="573:594"];
+    f1_n6 [label="CXXFunctionalCastExpr", fillcolor="#4A3B16", id="f1_n6", source_range="582:594"];
+    f1_n7 [label="InitListExpr", fillcolor="#4A3B16", id="f1_n7", source_range="592:594"];
+    f1_n8 [label="CoreturnStmt", fillcolor="#1F4D3A", id="f1_n8", source_range="600:609"];
+    f1_n9 [label="ExprWithCleanups", fillcolor="#4A3B16", id="f1_n9", source_range="613:623"];
+    f1_n10 [label="CoyieldExpr", fillcolor="#4A3B16", id="f1_n10", source_range="613:623"];
+    f1_n11 [label="CXXMemberCallExpr Task::promise_type::yield_value", fillcolor="#4A3B16", id="f1_n11", source_range="613:623"];
+    f1_n12 [label="MemberExpr yield_value", fillcolor="#4A3B16", id="f1_n12", source_range="613:621"];
+    f1_n13 [label="DeclRefExpr __promise", fillcolor="#4A3B16", id="f1_n13", source_range="613:621"];
+    f1_n14 [label="IntegerLiteral 1", fillcolor="#4A3B16", id="f1_n14", source_range="622:623"];
+    f1_n0 -> f1_n1 [label="body", id="ast_f1_e0"];
+    f1_n1 -> f1_n2 [label="body", id="ast_f1_e1"];
+    f1_n2 -> f1_n3 [id="ast_f1_e2"];
+    f1_n3 -> f1_n4 [label="condition", id="ast_f1_e3"];
+    f1_n4 -> f1_n5 [id="ast_f1_e4"];
+    f1_n5 -> f1_n6 [label="operand", id="ast_f1_e5"];
+    f1_n6 -> f1_n7 [id="ast_f1_e6"];
+    f1_n3 -> f1_n8 [label="then", id="ast_f1_e7"];
+    f1_n2 -> f1_n9 [id="ast_f1_e8"];
+    f1_n9 -> f1_n10 [id="ast_f1_e9"];
+    f1_n10 -> f1_n11 [label="operand", id="ast_f1_e10"];
+    f1_n11 -> f1_n12 [label="callee", id="ast_f1_e11"];
+    f1_n12 -> f1_n13 [id="ast_f1_e12"];
+    f1_n11 -> f1_n14 [label="argument", id="ast_f1_e13"];
+  }
 }

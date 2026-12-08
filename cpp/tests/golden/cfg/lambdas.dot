@@ -13,20 +13,16 @@ digraph CFG {
     margin="12";
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
-    f0_n2 [label="Var Offset", fillcolor="#1E3A5F", id="f0_n2", source_range="31:51"];
-    f0_n3 [label="IntegerLiteral 3", fillcolor="#1E3A5F", id="f0_n3", source_range="50:51"];
-    f0_n4 [label="Var AddOffset", fillcolor="#1E3A5F", id="f0_n4", source_range="55:124"];
-    f0_n5 [label="LambdaExpr", fillcolor="#1E3A5F", id="f0_n5", source_range="78:124"];
-    f0_n6 [label="return AddOffset(Value)", fillcolor="#4A3B16", id="f0_n6", source_range="128:151"];
-    f0_n7 [label="CXXOperatorCallExpr applyOffset(int)::(lambda)::operator()", fillcolor="#1E3A5F", id="f0_n7", source_range="135:151"];
-    f0_n3 -> f0_n2 [id="cfg_f0_e0"];
-    f0_n5 -> f0_n4 [id="cfg_f0_e1"];
-    f0_n2 -> f0_n5 [id="cfg_f0_e2"];
-    f0_n6 -> f0_n1 [id="cfg_f0_e3"];
-    f0_n7 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f0_e4"];
-    f0_n7 -> f0_n6 [id="cfg_f0_e5"];
-    f0_n4 -> f0_n7 [id="cfg_f0_e6"];
-    f0_n0 -> f0_n3 [id="cfg_f0_e7"];
+    f0_n2 [label="const int Offset = 3", fillcolor="#1E3A5F", id="f0_n2", source_range="31:51"];
+    f0_n3 [label="const (lambda) AddOffset = [Offset](int Input) { return Input + Offset; }", fillcolor="#1E3A5F", id="f0_n3", source_range="55:124"];
+    f0_n4 [label="%0 = AddOffset(Value)", node_detail="CXXOperatorCallExpr applyOffset(int)::(lambda)::operator()", fillcolor="#1E3A5F", id="f0_n4", source_range="135:151"];
+    f0_n5 [label="return %0", fillcolor="#4A3B16", id="f0_n5", source_range="128:151"];
+    f0_n2 -> f0_n3 [id="cfg_f0_e0"];
+    f0_n4 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f0_e1"];
+    f0_n5 -> f0_n1 [id="cfg_f0_e2"];
+    f0_n4 -> f0_n5 [id="cfg_f0_e3"];
+    f0_n3 -> f0_n4 [id="cfg_f0_e4"];
+    f0_n0 -> f0_n2 [id="cfg_f0_e5"];
   }
   subgraph cluster_1 {
     id="cluster_1";
@@ -37,16 +33,14 @@ digraph CFG {
     margin="12";
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n1"];
-    f1_n2 [label="Var Transform", fillcolor="#1E3A5F", id="f1_n2", source_range="181:292"];
-    f1_n3 [label="LambdaExpr", fillcolor="#1E3A5F", id="f1_n3", source_range="198:292"];
-    f1_n4 [label="return Transform(Value)", fillcolor="#4A3B16", id="f1_n4", source_range="296:319"];
-    f1_n5 [label="CXXOperatorCallExpr apply(int)::(lambda)::operator()", fillcolor="#1E3A5F", id="f1_n5", source_range="303:319"];
-    f1_n3 -> f1_n2 [id="cfg_f1_e0"];
+    f1_n2 [label="(lambda) Transform = [Value](int Argument) {\n    if (Argument > Value)\n      return Argument;\n    return Value;\n  }", fillcolor="#1E3A5F", id="f1_n2", source_range="181:292"];
+    f1_n3 [label="%0 = Transform(Value)", node_detail="CXXOperatorCallExpr apply(int)::(lambda)::operator()", fillcolor="#1E3A5F", id="f1_n3", source_range="303:319"];
+    f1_n4 [label="return %0", fillcolor="#4A3B16", id="f1_n4", source_range="296:319"];
+    f1_n3 -> f1_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f1_e0"];
     f1_n4 -> f1_n1 [id="cfg_f1_e1"];
-    f1_n5 -> f1_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f1_e2"];
-    f1_n5 -> f1_n4 [id="cfg_f1_e3"];
-    f1_n2 -> f1_n5 [id="cfg_f1_e4"];
-    f1_n0 -> f1_n3 [id="cfg_f1_e5"];
+    f1_n3 -> f1_n4 [id="cfg_f1_e2"];
+    f1_n2 -> f1_n3 [id="cfg_f1_e3"];
+    f1_n0 -> f1_n2 [id="cfg_f1_e4"];
   }
   subgraph cluster_2 {
     id="cluster_2";
@@ -57,20 +51,18 @@ digraph CFG {
     margin="12";
     f2_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f2_n0"];
     f2_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f2_n1"];
-    f2_n2 [label="Var Function", fillcolor="#1E3A5F", id="f2_n2", source_range="373:430"];
-    f2_n3 [label="LambdaExpr", fillcolor="#1E3A5F", id="f2_n3", source_range="389:430"];
-    f2_n4 [label="Var Value", fillcolor="#1E3A5F", id="f2_n4", source_range="390:411"];
-    f2_n5 [label="CallExpr makeCapture", fillcolor="#1E3A5F", id="f2_n5", source_range="398:411"];
-    f2_n6 [label="return Function()", fillcolor="#4A3B16", id="f2_n6", source_range="434:451"];
-    f2_n7 [label="CXXOperatorCallExpr captureInitializer()::(lambda)::operator()", fillcolor="#1E3A5F", id="f2_n7", source_range="441:451"];
-    f2_n5 -> f2_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f2_e0"];
-    f2_n5 -> f2_n4 [id="cfg_f2_e1"];
-    f2_n4 -> f2_n3 [id="cfg_f2_e2"];
-    f2_n3 -> f2_n2 [id="cfg_f2_e3"];
+    f2_n2 [label="int Value = makeCapture()", fillcolor="#1E3A5F", id="f2_n2", source_range="390:411"];
+    f2_n3 [label="%0 = [Value = makeCapture()] { return Value; }", node_detail="LambdaExpr", fillcolor="#1E3A5F", id="f2_n3", source_range="389:430"];
+    f2_n4 [label="(lambda) Function = %0", fillcolor="#1E3A5F", id="f2_n4", source_range="373:430"];
+    f2_n5 [label="%1 = Function()", node_detail="CXXOperatorCallExpr captureInitializer()::(lambda)::operator()", fillcolor="#1E3A5F", id="f2_n5", source_range="441:451"];
+    f2_n6 [label="return %1", fillcolor="#4A3B16", id="f2_n6", source_range="434:451"];
+    f2_n2 -> f2_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f2_e0"];
+    f2_n2 -> f2_n3 [id="cfg_f2_e1"];
+    f2_n3 -> f2_n4 [id="cfg_f2_e2"];
+    f2_n5 -> f2_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f2_e3"];
     f2_n6 -> f2_n1 [id="cfg_f2_e4"];
-    f2_n7 -> f2_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f2_e5"];
-    f2_n7 -> f2_n6 [id="cfg_f2_e6"];
-    f2_n2 -> f2_n7 [id="cfg_f2_e7"];
-    f2_n0 -> f2_n5 [id="cfg_f2_e8"];
+    f2_n5 -> f2_n6 [id="cfg_f2_e5"];
+    f2_n4 -> f2_n5 [id="cfg_f2_e6"];
+    f2_n0 -> f2_n2 [id="cfg_f2_e7"];
   }
 }

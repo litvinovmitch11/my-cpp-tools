@@ -100,6 +100,9 @@ a dependence and its originating CFG branch share an arrow when they connect
 the same nodes. Other CFG arrows are dimmed while dependencies are shown. A
 CDG label such as `false` gives the outcome of the controlling branch. Hover
 over the arrow or its label for the controlling expression and outcome.
+Dashed amber arrows show exceptional execution. Dotted purple arrows show
+dependencies on exceptional outcomes. A shared exceptional arrow combines the
+purple color with the CFG dash pattern.
 
 Configuration is environment-based. See [`.env.example`](.env.example) for all
 supported local settings; it contains no secrets. `HTTP_ADDRESS` accepts only
@@ -283,9 +286,13 @@ local development environment.
   function syntax, CFG models possible flow within each function, and CDG
   derives control dependence from that CFG. Call graphs, interprocedural
   flow, data flow, and runtime values are outside this model.
-- Range-based loops and coroutines use high-level steps. Exception paths are
-  conservative. Implicit destruction, temporary cleanup, and exact exception
-  type matching are outside the CFG model.
+- CFG actions carry typed inputs and results. The graph resolves direct jumps
+  onto execution edges and shows separate range, begin, end, comparison,
+  binding, and increment operations for range-based loops.
+- Coroutine protocol steps and exception paths are conservative. Exceptions
+  escaping a known nonthrowing function reach a `std::terminate` terminal.
+  Implicit destruction, temporary cleanup, exact exception type matching,
+  and source regeneration are outside the CFG model.
 - Source highlighting requires a valid byte range in the submitted source.
   Macro ranges use expansion locations. Synthetic nodes and nodes without a
   valid range in the main file can appear without any editor highlight.
@@ -318,21 +325,22 @@ shadowed.
 | Local variables (`VarDecl`) | **Supported** — `VariableDeclaration` | **Supported** — initializer before declaration operation | **Supported natively** — derived from the documented CFG representation |
 | Fields (`FieldDecl`) | **Supported** — `FieldDeclaration` | **Shadowed** — descriptive unless used by an expression | **Supported natively** — derived from the documented CFG representation |
 | Records and local classes (`RecordDecl`) | **Supported** — `RecordDeclaration` | **Shadowed** — declaration is atomic; methods have separate CFGs | **Supported natively** — derived from the documented CFG representation |
-| Other traversed declarations: bindings, enums, aliases, using declarations, access declarations and static assertions | **Shadowed** — `OtherDeclaration` with concrete Clang kind | **Shadowed** — atomic or descriptive operation | **Supported natively** — derived from the documented CFG representation |
+| Structured bindings | **Supported** — decomposition declaration with ordered binding metadata | **Supported** — named and typed component bindings; tuple dispatch is abstracted | **Supported natively** — derived from the documented CFG representation |
+| Other traversed declarations: enums, aliases, using declarations, access declarations and static assertions | **Shadowed** — `OtherDeclaration` with concrete Clang kind | **Shadowed** — atomic or descriptive operation | **Supported natively** — derived from the documented CFG representation |
 | Compound statements and declaration statements | **Supported** — `CompoundStatement`, `DeclarationStatement` | **Supported** — ordered child sequence | **Supported natively** — derived from the documented CFG representation |
 | Runtime `if` | **Supported** — `IfStatement` with semantic edge roles | **Supported** — true and false branches | **Supported natively** — derived from the documented CFG representation |
 | `if constexpr` | **Supported** — `ConstexprIfStatement` with selection metadata | **Supported** — selected branch or both dependent branches | **Supported natively** — derived from the documented CFG representation |
 | `switch` | **Supported** — `SwitchStatement` | **Supported** — case, default and fallthrough flow | **Supported natively** — derived from the documented CFG representation |
 | `case`, GNU case range and `default` | **Supported** — `CaseStatement`, `DefaultStatement` | **Supported** — labeled branch targets | **Supported natively** — derived from the documented CFG representation |
 | Classic `for` | **Supported** — `ForStatement` | **Supported** — initializer, condition, increment, body, break and continue | **Supported natively** — derived from the documented CFG representation |
-| Range-based `for` | **Supported** — `RangeForStatement` | **Shadowed** — supported high-level range protocol rather than Clang desugaring | **Supported natively** — derived from the documented CFG representation |
+| Range-based `for` | **Supported** — `RangeForStatement` | **Supported** — explicit iterator operations, bounds or lookup, and exception outcomes | **Supported natively** — derived from the documented CFG representation |
 | `while` and `do` / `while` | **Supported** — `WhileStatement`, `DoStatement` | **Supported** — loop condition, back edge, break and continue | **Supported natively** — derived from the documented CFG representation |
 | `return` | **Supported** — `ReturnStatement` | **Supported** — value evaluation followed by transfer to exit | **Supported natively** — derived from the documented CFG representation |
 | `break` and `continue` | **Supported** — `BreakStatement`, `ContinueStatement` | **Supported** — resolved loop or switch transfer | **Supported natively** — derived from the documented CFG representation |
 | Direct `goto` and source labels | **Supported** — `GotoStatement`, `LabelStatement` | **Supported** — resolved target and unreachable regions | **Supported natively** — derived from the documented CFG representation |
 | GNU indirect goto and address-of-label | **Supported** — `IndirectGotoStatement`, `AddressOfLabelExpression` | **Supported** — explicit possible-target branches | **Supported natively** — derived from the documented CFG representation |
 | C++ `try`, typed `catch` and catch-all | **Supported** — `TryStatement`, `CatchStatement` | **Supported** — handler dispatch and function-try semantics | **Supported natively** — derived from the documented CFG representation |
-| `throw` and rethrow | **Supported** — `ThrowExpression` | **Supported** — exceptional transfer to handler or exit | **Supported natively** — derived from the documented CFG representation |
+| `throw` and rethrow | **Supported** — `ThrowExpression` | **Supported** — exceptional transfer through handler dispatch, to exit, or to a non-returning terminal | **Supported natively** — derived from the documented CFG representation |
 | Ordinary inline assembly | **Supported** — `AsmStatement` | **Shadowed** — atomic operation | **Supported natively** — derived from the documented CFG representation |
 | `asm goto` | **Supported** — `AsmStatement` with target metadata | **Supported** — label branches and fallthrough | **Supported natively** — derived from the documented CFG representation |
 | Coroutine body | **Supported** — `CoroutineBodyStatement` | **Shadowed** — high-level coroutine body, not generated state machine | **Supported natively** — derived from the documented CFG representation |

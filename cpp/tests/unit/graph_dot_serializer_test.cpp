@@ -222,8 +222,11 @@ static void stylesExceptionalCdgDependencies() {
           R"(label="throws", class="cdg-edge exceptional-control")") !=
       std::string::npos);
   MYCPPTOOLS_EXPECT_TRUE(
+      Output.str().find(R"(class="cfg-edge exceptional-flow")") !=
+      std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(
       Output.str().find(
-          R"(penwidth="1.5", sharedcfg="true", style="dashed")") !=
+          R"(penwidth="1.5", sharedcfg="true", style="dotted")") !=
       std::string::npos);
 }
 

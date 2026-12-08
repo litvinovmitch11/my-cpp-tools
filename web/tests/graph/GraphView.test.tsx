@@ -203,7 +203,7 @@ describe("GraphView", () => {
         ).toBe(true);
     });
 
-    it("focuses one function graph and restores the complete view", () => {
+    it("shows only dependencies in the focused function and restores the complete view", () => {
         const originalGetBBox = Object.getOwnPropertyDescriptor(
             Element.prototype,
             "getBBox",
@@ -266,7 +266,17 @@ describe("GraphView", () => {
         try {
             const { container } = render(
                 <GraphView
-                    result={multipleGraphs}
+                    result={{
+                        ...multipleGraphs,
+                        dependencies: [
+                            {
+                                id: "cdg_f0_e0",
+                                branch: "cfg_f0_e0",
+                                controller: "f0_n0",
+                                dependent: "f0_n0",
+                            },
+                        ],
+                    }}
                     emptyMessage="Build a graph"
                 />,
             );
@@ -276,14 +286,23 @@ describe("GraphView", () => {
             expect(selector.textContent).toContain("first()");
             expect(selector.textContent).toContain("second()");
 
+            fireEvent.click(
+                screen.getByRole("button", { name: "Show all dependencies" }),
+            );
+            const canvas = container.querySelector(".graph-canvas");
+            expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
             const viewport = screen.getByTestId("graph-viewport");
             fireEvent.doubleClick(viewport, { clientX: 70, clientY: 70 });
             expect((selector as HTMLSelectElement).value).toBe("1");
+            expect(canvas?.getAttribute("data-dependency-display")).toBe(
+                "none",
+            );
             expect(
                 container.querySelector("svg")?.getAttribute("viewBox"),
             ).toBe("38 38 64 64");
             fireEvent.keyDown(viewport, { key: "Escape" });
             expect((selector as HTMLSelectElement).value).toBe("all");
+            expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
             expect(
                 container.querySelector("svg")?.getAttribute("viewBox"),
             ).toBe("0 0 100 100");

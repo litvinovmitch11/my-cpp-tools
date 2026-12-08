@@ -13,15 +13,11 @@ digraph CFG {
     margin="12";
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
-    f0_n2 [label="Var Sum", fillcolor="#1E3A5F", id="f0_n2", source_range="33:55"];
-    f0_n3 [label="BinaryOperator +", fillcolor="#1E3A5F", id="f0_n3", source_range="43:55"];
-    f0_n4 [label="return Sum", fillcolor="#4A3B16", id="f0_n4", source_range="59:69"];
-    f0_n5 [label="ImplicitCastExpr", fillcolor="#1E3A5F", id="f0_n5", source_range="66:69"];
-    f0_n3 -> f0_n2 [id="cfg_f0_e0"];
-    f0_n4 -> f0_n1 [id="cfg_f0_e1"];
-    f0_n5 -> f0_n4 [id="cfg_f0_e2"];
-    f0_n2 -> f0_n5 [id="cfg_f0_e3"];
-    f0_n0 -> f0_n3 [id="cfg_f0_e4"];
+    f0_n2 [label="int Sum = Left + Right", fillcolor="#1E3A5F", id="f0_n2", source_range="33:55"];
+    f0_n3 [label="return Sum", fillcolor="#4A3B16", id="f0_n3", source_range="59:69"];
+    f0_n3 -> f0_n1 [id="cfg_f0_e0"];
+    f0_n2 -> f0_n3 [id="cfg_f0_e1"];
+    f0_n0 -> f0_n2 [id="cfg_f0_e2"];
   }
   subgraph cluster_1 {
     id="cluster_1";
@@ -32,9 +28,7 @@ digraph CFG {
     margin="12";
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n1"];
-    f1_n2 [label="empty", shape="ellipse", style="filled", fillcolor="transparent", id="f1_n2", source_range="91:93"];
-    f1_n0 -> f1_n2 [id="cfg_f1_e0"];
-    f1_n2 -> f1_n1 [id="cfg_f1_e1"];
+    f1_n0 -> f1_n1 [id="cfg_f1_e0"];
   }
   subgraph cluster_2 {
     id="cluster_2";
@@ -45,16 +39,12 @@ digraph CFG {
     margin="12";
     f2_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f2_n0"];
     f2_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f2_n1"];
-    f2_n2 [label="Var Result", fillcolor="#1E3A5F", id="f2_n2", source_range="121:143"];
-    f2_n3 [label="BinaryOperator +", fillcolor="#1E3A5F", id="f2_n3", source_range="134:143"];
-    f2_n4 [label="Result *= 2", fillcolor="#1E3A5F", id="f2_n4", source_range="147:158"];
-    f2_n5 [label="return Result", fillcolor="#4A3B16", id="f2_n5", source_range="162:175"];
-    f2_n6 [label="ImplicitCastExpr", fillcolor="#1E3A5F", id="f2_n6", source_range="169:175"];
-    f2_n3 -> f2_n2 [id="cfg_f2_e0"];
-    f2_n2 -> f2_n4 [id="cfg_f2_e1"];
-    f2_n5 -> f2_n1 [id="cfg_f2_e2"];
-    f2_n6 -> f2_n5 [id="cfg_f2_e3"];
-    f2_n4 -> f2_n6 [id="cfg_f2_e4"];
-    f2_n0 -> f2_n3 [id="cfg_f2_e5"];
+    f2_n2 [label="int Result = Value + 1", fillcolor="#1E3A5F", id="f2_n2", source_range="121:143"];
+    f2_n3 [label="Result *= 2", node_detail="CompoundAssignOperator *=", fillcolor="#1E3A5F", id="f2_n3", source_range="147:158"];
+    f2_n4 [label="return Result", fillcolor="#4A3B16", id="f2_n4", source_range="162:175"];
+    f2_n2 -> f2_n3 [id="cfg_f2_e0"];
+    f2_n4 -> f2_n1 [id="cfg_f2_e1"];
+    f2_n3 -> f2_n4 [id="cfg_f2_e2"];
+    f2_n0 -> f2_n2 [id="cfg_f2_e3"];
   }
 }

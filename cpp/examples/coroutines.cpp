@@ -16,3 +16,15 @@ Task produceValue() {
   co_yield 42;
   co_return;
 }
+
+struct ReadyValue {
+  bool await_ready() const noexcept;
+  void await_suspend(std::coroutine_handle<>) const noexcept;
+  bool await_resume() const noexcept;
+};
+
+Task awaitInCondition() {
+  if (co_await ReadyValue{})
+    co_return;
+  co_yield 1;
+}

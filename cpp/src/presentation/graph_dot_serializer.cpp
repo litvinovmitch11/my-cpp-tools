@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <utility>
 
 namespace mycpptools::presentation {
@@ -124,10 +125,47 @@ addNodeSourceAttributes(dot::DotAttributes &Attributes, const std::string &Id,
                              std::to_string(Range->EndOffset)});
 }
 
+static void collectValueUses(const cfg::CfgExpression &Expression,
+                             std::unordered_set<std::size_t> &Used) {
+  if (Expression.Value)
+    Used.insert(Expression.Value->Index);
+  for (const auto &Operand : Expression.Operands)
+    collectValueUses(Operand, Used);
+}
+
+[[nodiscard]] static std::unordered_set<std::size_t>
+usedValues(const cfg::CfgGraph &Graph) {
+  std::unordered_set<std::size_t> Used;
+  for (const auto &Node : Graph.nodes()) {
+    if (Node.Payload.Action && Node.Payload.Action->Expression)
+      collectValueUses(*Node.Payload.Action->Expression, Used);
+  }
+  for (const auto &Edge : Graph.edges()) {
+    for (const auto &Write : Edge.Payload.Writes)
+      collectValueUses(Write.Expression, Used);
+  }
+  return Used;
+}
+
+static std::string valueName(cfg::CfgValueId Id) {
+  return "%" + std::to_string(Id.Index);
+}
+
 [[nodiscard]] static dot::DotAttributes
 cfgNodeAttributes(const DotPalette &Palette, const cfg::CfgNode &Node,
-                  bool Reachable) {
-  dot::DotAttributes Attributes{{"label", Node.Display.Label}};
+                  bool Reachable, const std::unordered_set<std::size_t> &Used) {
+  std::string Label;
+  for (const auto &Name : Node.Labels)
+    Label += Name + ":\n";
+  if (Node.Action && Node.Action->Kind == cfg::CfgActionKind::Evaluate &&
+      Node.Action->Result && Used.count(Node.Action->Result->Index) != 0) {
+    if (Node.Action->Expression &&
+        Node.Action->Expression->Category != ast::ValueCategory::PrValue)
+      Label += "ref ";
+    Label += valueName(*Node.Action->Result) + " = ";
+  }
+  Label += Node.Display.Label;
+  dot::DotAttributes Attributes{{"label", std::move(Label)}};
   if (!Node.Display.Detail.empty())
     Attributes.push_back({"node_detail", Node.Display.Detail});
   switch (Node.Kind) {
@@ -181,17 +219,32 @@ cfgNodeAttributes(const DotPalette &Palette, const cfg::CfgNode &Node,
 cfgEdgeAttributes(const cfg::CfgEdge &Edge, bool Reachable,
                   const DotPalette &Palette) {
   dot::DotAttributes Attributes;
-  if (Edge.Label)
-    Attributes.push_back({"label", *Edge.Label});
-  else if (Edge.Kind != cfg::CfgEdgeKind::Flow)
-    Attributes.push_back({"label", std::string(cfg::toString(Edge.Kind))});
+  std::string Label =
+      Edge.Label.value_or(Edge.Kind == cfg::CfgEdgeKind::Flow
+                              ? ""
+                              : std::string(cfg::toString(Edge.Kind)));
+  for (const auto &Jump : Edge.Jumps) {
+    if (!Label.empty())
+      Label += " / ";
+    Label += cfg::toString(Jump.Kind);
+    if (!Jump.TargetLabel.empty())
+      Label += " " + Jump.TargetLabel;
+  }
+  for (const auto &Write : Edge.Writes) {
+    if (!Label.empty())
+      Label += " / ";
+    Label += valueName(Write.Destination) + " = " +
+             cfg::displayExpression(Write.Expression);
+  }
+  if (!Label.empty())
+    Attributes.push_back({"label", std::move(Label)});
   if (!Reachable) {
     Attributes.push_back({"style", "dashed"});
     Attributes.push_back({"color", Palette.MutedTextColor});
   } else if (Edge.Kind == cfg::CfgEdgeKind::ExceptionBranch) {
     Attributes.push_back({"style", "dashed"});
-    Attributes.push_back({"color", Palette.ExceptionalDependenceEdgeColor});
-    Attributes.push_back({"fontcolor", Palette.ExceptionalDependenceEdgeColor});
+    Attributes.push_back({"color", Palette.ExceptionalFlowEdgeColor});
+    Attributes.push_back({"fontcolor", Palette.ExceptionalFlowEdgeColor});
   }
   return Attributes;
 }
@@ -221,7 +274,7 @@ cdgEdgeAttributes(const cdg::CdgGraph::Edge &Edge, const DotPalette &Palette,
   if (SharesCfgBranch)
     Attributes.push_back({"sharedcfg", "true"});
   if (Exceptional)
-    Attributes.push_back({"style", "dashed"});
+    Attributes.push_back({"style", "dotted"});
   return Attributes;
 }
 
@@ -305,11 +358,12 @@ writeFunctionGraph(dot::DotWriter &Writer, const DotPalette &Palette,
   Writer.writeAttribute("margin", "12");
 
   const cfg::CfgGraph &Graph = FunctionGraph.graph();
+  const auto Used = usedValues(Graph);
   const std::vector<bool> Reachable = cfg::computeReachableNodes(FunctionGraph);
   for (const cfg::CfgGraph::Node &Node : Graph.nodes()) {
     const std::string Id = nodeId(FunctionIndex, Node.Id);
-    dot::DotAttributes Attributes =
-        cfgNodeAttributes(Palette, Node.Payload, Reachable[Node.Id.value()]);
+    dot::DotAttributes Attributes = cfgNodeAttributes(
+        Palette, Node.Payload, Reachable[Node.Id.value()], Used);
     addNodeSourceAttributes(Attributes, Id, Node.Payload.Metadata.Source);
     Writer.writeNode(Id, Attributes);
   }
@@ -318,7 +372,10 @@ writeFunctionGraph(dot::DotWriter &Writer, const DotPalette &Palette,
     dot::DotAttributes Attributes = cfgEdgeAttributes(
         Edge.Payload, Reachable[Edge.Source.value()], Palette);
     if (Dependencies)
-      Attributes.push_back({"class", "cfg-edge"});
+      Attributes.push_back(
+          {"class", Edge.Payload.Kind == cfg::CfgEdgeKind::ExceptionBranch
+                        ? "cfg-edge exceptional-flow"
+                        : "cfg-edge"});
     Attributes.push_back({"id", edgeId("cfg", FunctionIndex, Edge.Id.value())});
     Writer.writeEdge(nodeId(FunctionIndex, Edge.Source),
                      nodeId(FunctionIndex, Edge.Target), Attributes);
@@ -347,7 +404,7 @@ writeFunctionGraph(dot::DotWriter &Writer, const DotPalette &Palette,
 DotPalette makeDarkDotPalette() {
   return DotPalette{
       "transparent", "#F3F4F6", "#D4D4D4", "#4B5563", "#6B7280",
-      "#1E3A5F",     "#1F4D3A", "#4A3B16", "#7DD3FC", "#FBBF83",
+      "#1E3A5F",     "#1F4D3A", "#4A3B16", "#7DD3FC", "#C4B5FD",
   };
 }
 

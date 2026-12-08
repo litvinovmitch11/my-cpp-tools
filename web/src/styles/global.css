@@ -388,7 +388,7 @@ body,
     opacity: 1;
 
     &[data-shared-branch="exceptional"] {
-        --branch-dependence-color: #fbbf83;
+        --branch-dependence-color: #c4b5fd;
     }
 
     & > path:not(.dependency-hit-area) {

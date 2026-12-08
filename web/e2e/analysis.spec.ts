@@ -253,11 +253,9 @@ test("fits the complete range-for graph on build and lets the user zoom in", asy
 
     const graph = page.getByTestId("analysis-graph");
     const viewport = graph.getByTestId("graph-viewport");
-    const binding = graph.getByText("Bind Value from *iterator", {
-        exact: true,
-    });
+    const binding = graph.getByText(/^const int Value = \*%begin\d+$/);
     await expect(binding).toHaveCount(2);
-    await expect(graph.getByText("throws", { exact: true })).toHaveCount(4);
+    await expect(graph.getByText("throws", { exact: true })).toHaveCount(5);
     const scrolls = () =>
         viewport.evaluate((pane) => pane.scrollHeight > pane.clientHeight);
     const labelHeight = () =>
@@ -295,7 +293,7 @@ test("draws each shared branch once when showing both layers", async ({
         .filter({
             has: page.getByText("Ready", { exact: true }),
         })
-        .and(graph.locator("#f0_n8"));
+        .nth(1);
     await expect(ternary.locator("title")).toHaveText(
         "Ready (ImplicitCastExpr)",
     );
@@ -318,7 +316,7 @@ test("draws each shared branch once when showing both layers", async ({
     await expect(dependencies).toHaveCount(2);
 });
 
-test("keeps the exception path subdued while highlighting four catch dependencies", async ({
+test("keeps the exception path subdued while highlighting five catch dependencies", async ({
     page,
 }) => {
     await page.goto("/");
@@ -333,23 +331,65 @@ test("keeps the exception path subdued while highlighting four catch dependencie
         .selectOption("1");
     await expect(graph.locator("#cluster_0")).toBeHidden();
     await expect(graph.locator("#cluster_1")).toBeVisible();
-    const minus = graph.getByText("-1", { exact: true }).locator("..");
-    await expect(minus.locator("title")).toHaveText("-1 (UnaryOperator -)");
-    await minus.press("Enter");
+    const catchReturn = graph
+        .getByText("return -1", { exact: true })
+        .locator("..");
+    await expect(catchReturn.locator("title")).toHaveText("return -1");
+    await catchReturn.press("Enter");
 
     await expect(
         graph.locator(
             ".cdg-edge.exceptional-control.dependency-related:visible",
         ),
-    ).toHaveCount(4);
+    ).toHaveCount(5);
     const exceptionFlow = graph.locator(".cfg-edge:visible").filter({
         has: page.getByText("throws", { exact: true }),
     });
-    await expect(exceptionFlow).toHaveCount(4);
+    await expect(exceptionFlow).toHaveCount(5);
     await expect(exceptionFlow.first()).toHaveCSS("opacity", "0.42");
     await expect(
         graph.getByText("exception dispatch", { exact: true }),
     ).toBeVisible();
+});
+
+test("shows one shared exceptional arrow in Both and keeps direct throws in CFG", async ({
+    page,
+}) => {
+    await page.goto("/");
+    await page
+        .getByRole("combobox", { name: "Load example" })
+        .selectOption("exceptions_and_labels");
+    await page.getByRole("radio", { name: "CDG" }).check();
+    await page.getByRole("button", { name: "Build CDG" }).click();
+
+    const graph = page.getByTestId("analysis-graph");
+    const layers = graph.getByRole("group", { name: "Graph layers" });
+    const focus = graph.getByRole("combobox", {
+        name: "Focused function graph",
+    });
+    await focus.selectOption({ label: "parseOrDefault : int (int)" });
+    await layers.getByRole("button", { name: "Show all dependencies" }).click();
+    const sharedFlow = graph
+        .locator('g.exceptional-flow[data-shared-branch="exceptional"]:visible')
+        .filter({ has: page.getByText("throws", { exact: true }) });
+    const sharedDependence = graph
+        .locator("g.exceptional-control[data-shared-dependence]:visible")
+        .filter({ has: page.getByText("throws", { exact: true }) });
+    await expect(sharedFlow).toHaveCount(1);
+    await expect(sharedFlow.locator("title")).toHaveText(/^CFG \+ CDG/);
+    await expect(sharedDependence).toHaveCount(0);
+
+    await layers.getByRole("button", { name: "CDG", exact: true }).click();
+    await expect(sharedFlow).toHaveCount(0);
+    await expect(sharedDependence).toHaveCount(1);
+
+    await focus.selectOption({ label: "firstMatchingHandler : int (void)" });
+    await expect(graph.locator("g.exceptional-control:visible")).toHaveCount(0);
+    await layers.getByRole("button", { name: "Both", exact: true }).click();
+    const directThrow = graph.locator("g.exceptional-flow:visible");
+    await expect(directThrow).toHaveCount(1);
+    await expect(directThrow).toContainText("catch const int &");
+    await expect(directThrow).toHaveCSS("opacity", "1");
 });
 
 for (const kind of ["AST", "CFG", "CDG"] as const) {
@@ -370,7 +410,7 @@ for (const kind of ["AST", "CFG", "CDG"] as const) {
             graph.locator("g.node").filter({
                 has: page.getByText(label, { exact: true }),
             });
-        const returnNode = node(kind === "AST" ? "ReturnStmt" : "return");
+        const returnNode = node(kind === "AST" ? "ReturnStmt" : "return 42");
         const highlight = page.locator(".source-range-highlight");
         await returnNode.click();
         await expect(returnNode).toHaveClass(/source-related/);
@@ -407,7 +447,10 @@ for (const kind of ["AST", "CFG", "CDG"] as const) {
         await page.keyboard.press("End");
         await page.keyboard.press("ArrowLeft");
         await page.keyboard.press("ArrowLeft");
-        await expect(node("IntegerLiteral 42")).toHaveClass(/source-related/);
+        if (kind === "AST")
+            await expect(node("IntegerLiteral 42")).toHaveClass(
+                /source-related/,
+            );
         await expect(returnNode).toHaveClass(/source-related/);
 
         await page.keyboard.insertText(" ");

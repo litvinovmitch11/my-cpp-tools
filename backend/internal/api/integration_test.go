@@ -29,7 +29,7 @@ func TestGraphEndpointsIntegration(t *testing.T) {
 			request := httptest.NewRequest(
 				http.MethodPost,
 				test.path,
-				strings.NewReader(`{"code":"int main() { return 0; }"}`),
+				strings.NewReader(`{"code":"int main() { auto source = [] { return __FILE__; }; return source()[0] == 0; }"}`),
 			)
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
@@ -45,6 +45,9 @@ func TestGraphEndpointsIntegration(t *testing.T) {
 			}
 			if !strings.Contains(body.DOT, "digraph "+test.graphName) || !strings.Contains(body.DOT, `label="main : int (void)"`) {
 				t.Fatalf("unexpected graph: %s", body.DOT)
+			}
+			if strings.Contains(body.DOT, "input.cpp") {
+				t.Fatal("graph contains the private native input filename")
 			}
 			if !strings.Contains(body.DOT, `bgcolor="transparent"`) {
 				t.Fatalf("expected a transparent graph background: %s", body.DOT)

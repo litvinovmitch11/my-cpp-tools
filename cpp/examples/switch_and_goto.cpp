@@ -29,3 +29,8 @@ int switchCall() {
     return 2;
   }
 }
+
+void jumpCycle() {
+again:
+  goto again;
+}
