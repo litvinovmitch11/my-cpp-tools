@@ -1,20 +1,24 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type KeyboardEvent,
+} from "react";
 import { getZoomDirection } from "../keyboard/zoom";
+import { GraphControls } from "./GraphControls";
 import { sanitizeSvg } from "./svg-sanitize";
 import type { LayoutResult } from "./types";
 import { sourceNodeTarget, useGraphSourceNodes } from "./useGraphSourceNodes";
 import {
     dependencyTarget,
-    graphLayers,
     useControlDependencies,
 } from "./useControlDependencies";
-
-const minZoom = 1;
-const maxZoom = 8;
-const zoomStep = 0.25;
+import { maxZoom, minZoom, useGraphZoom } from "./useGraphZoom";
 
 type GraphRegion = {
-    index: number;
+    functionIndex?: string;
     label: string;
 };
 
@@ -27,7 +31,7 @@ type SvgBounds = {
 
 type Props = {
     result: LayoutResult | null;
-    emptyMessage: string;
+    emptyMessage?: string;
     highlightedNodes?: ReadonlySet<string>;
     revealHighlightedNode?: boolean;
     onSelectNode?: (id: string | null) => void;
@@ -40,73 +44,83 @@ export function GraphView({
     revealHighlightedNode = false,
     onSelectNode,
 }: Props) {
-    const [zoom, setZoom] = useState(minZoom);
-    const [viewBoxSize, setViewBoxSize] = useState({ width: 0, height: 0 });
     const [regions, setRegions] = useState<GraphRegion[]>([]);
     const [focusedRegion, setFocusedRegion] = useState("all");
-    const fitToPane = focusedRegion === "all";
+    const [helpOpen, setHelpOpen] = useState(false);
     const viewportRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
+    const { zoom, changeZoom, fit, onScroll } = useGraphZoom(
+        viewportRef,
+        canvasRef,
+        result?.renderId,
+    );
     const originalViewBoxRef = useRef("");
     const cleanMarkup = useMemo(
         () => ({ __html: result ? sanitizeSvg(result.svg) : "" }),
         [result],
     );
     const dependencies = result?.dependencies;
-    const {
-        layer,
-        setLayer,
-        selection,
-        setSelection,
-        toggleSelection,
-        showAll,
-        toggleShowAll,
-    } = useControlDependencies(dependencies, canvasRef);
+    const canShowDependencies = Boolean(dependencies?.length);
     useGraphSourceNodes(
         canvasRef,
         result,
         highlightedNodes,
         revealHighlightedNode,
     );
+    const {
+        layer,
+        selection,
+        setSelection,
+        toggleSelection,
+        toggleDependencies,
+        toggleDependenciesOnly,
+    } = useControlDependencies(dependencies, result?.renderId, canvasRef);
+    const focusedFunction = regions[Number(focusedRegion)]?.functionIndex;
     const inFocusedRegion = (id: string) =>
-        focusedRegion === "all" || graphFunctionIndex(id) === focusedRegion;
-    const showAllInRegion =
-        showAll &&
-        dependencies?.some(({ controller }) => inFocusedRegion(controller));
-    const selectionInRegion = selection && inFocusedRegion(selection);
-    const dependencyDisplay = showAllInRegion
-        ? "all"
-        : selectionInRegion
-          ? "selected"
-          : "none";
+        focusedFunction === undefined ||
+        graphFunctionIndex(id) === focusedFunction;
+    const selectionInRegion = selection !== null && inFocusedRegion(selection);
+    const dependencyDisplay =
+        layer === "CFG"
+            ? "none"
+            : selectionInRegion
+              ? "selected"
+              : dependencies?.some(({ controller }) =>
+                      inFocusedRegion(controller),
+                  )
+                ? "all"
+                : "none";
 
-    const activateTarget = (value: EventTarget | null) => {
-        if (value instanceof Element && value.closest("g.cdg-edge")) return;
-        const node = sourceNodeTarget(value);
-        const dependency = dependencyTarget(value);
-        if (node || !dependency) onSelectNode?.(node?.id ?? null);
+    const clearSelection = () => {
+        onSelectNode?.(null);
+        setSelection(null);
+    };
+
+    const activateTarget = (target: EventTarget | null) => {
+        if (target instanceof Element && target.closest("g.cdg-edge")) return;
+        const node = sourceNodeTarget(target);
+        const dependency = dependencyTarget(target, layer);
+        onSelectNode?.(node?.id ?? null);
         if (dependency) toggleSelection(dependency.id);
         else setSelection(null);
     };
 
     useEffect(() => {
-        setZoom(minZoom);
         setFocusedRegion("all");
+        setHelpOpen(false);
 
         const svg = canvasRef.current?.querySelector("svg");
         if (!svg) {
             originalViewBoxRef.current = "";
-            setViewBoxSize(getViewBoxSize(""));
             setRegions([]);
             return;
         }
 
         originalViewBoxRef.current = svg.getAttribute("viewBox") ?? "";
-        setViewBoxSize(getViewBoxSize(originalViewBoxRef.current));
         const nextRegions = Array.from(
             svg.querySelectorAll<SVGGElement>("g.cluster"),
         ).map((cluster, index) => ({
-            index,
+            functionIndex: graphFunctionIndex(cluster.id),
             label:
                 cluster.querySelector("text")?.textContent?.trim() ||
                 `Graph ${index + 1}`,
@@ -116,9 +130,6 @@ export function GraphView({
 
     useEffect(() => {
         const svg = canvasRef.current?.querySelector("svg");
-        const cluster =
-            svg?.querySelectorAll("g.cluster")[Number(focusedRegion)];
-        const focusedFunction = graphFunctionIndex(cluster?.id);
         for (const group of svg?.querySelectorAll(
             "g.cluster, g.node, g.edge",
         ) ?? []) {
@@ -130,52 +141,46 @@ export function GraphView({
                     owner !== focusedFunction,
             );
         }
-    }, [cleanMarkup, focusedRegion]);
+    }, [cleanMarkup, focusedFunction]);
 
-    const changeZoom = useCallback((delta: number) => {
-        setZoom((current) =>
-            Math.min(maxZoom, Math.max(minZoom, current + delta)),
-        );
-    }, []);
+    const focusRegion = useCallback(
+        (value: string) => {
+            const svg = canvasRef.current?.querySelector("svg");
+            if (!svg) return;
 
-    const focusRegion = useCallback((value: string) => {
-        const svg = canvasRef.current?.querySelector("svg");
-        if (!svg) return;
-
-        if (value === "all") {
-            const originalViewBox = originalViewBoxRef.current;
-            if (originalViewBox) {
-                svg.setAttribute("viewBox", originalViewBox);
-            } else {
-                svg.removeAttribute("viewBox");
+            if (value === "all") {
+                const originalViewBox = originalViewBoxRef.current;
+                if (originalViewBox) {
+                    svg.setAttribute("viewBox", originalViewBox);
+                } else {
+                    svg.removeAttribute("viewBox");
+                }
+                setFocusedRegion("all");
+                fit();
+                return;
             }
-            setFocusedRegion("all");
-            setZoom(minZoom);
-            setViewBoxSize(getViewBoxSize(originalViewBox));
-            viewportRef.current?.scrollTo?.({ left: 0, top: 0 });
-            return;
-        }
 
-        const index = Number(value);
-        const cluster = svg.querySelectorAll<SVGGElement>("g.cluster")[index];
-        if (!cluster) return;
+            const index = Number(value);
+            const cluster =
+                svg.querySelectorAll<SVGGElement>("g.cluster")[index];
+            if (!cluster) return;
 
-        const bounds = boundsInRootCoordinates(svg, cluster);
-        const padding = Math.max(
-            12,
-            Math.min(bounds.width, bounds.height) * 0.08,
-        );
-        const width = bounds.width + padding * 2;
-        const height = bounds.height + padding * 2;
-        svg.setAttribute(
-            "viewBox",
-            `${bounds.x - padding} ${bounds.y - padding} ${width} ${height}`,
-        );
-        setFocusedRegion(value);
-        setZoom(minZoom);
-        setViewBoxSize({ width, height });
-        viewportRef.current?.scrollTo?.({ left: 0, top: 0 });
-    }, []);
+            const bounds = boundsInRootCoordinates(svg, cluster);
+            const padding = Math.max(
+                12,
+                Math.min(bounds.width, bounds.height) * 0.08,
+            );
+            const width = bounds.width + padding * 2;
+            const height = bounds.height + padding * 2;
+            svg.setAttribute(
+                "viewBox",
+                `${bounds.x - padding} ${bounds.y - padding} ${width} ${height}`,
+            );
+            setFocusedRegion(value);
+            fit();
+        },
+        [fit],
+    );
 
     const focusRegionAtPoint = useCallback(
         (clientX: number, clientY: number) => {
@@ -216,145 +221,124 @@ export function GraphView({
         if (!viewport) return;
 
         const onWheel = (event: WheelEvent) => {
-            if (!event.ctrlKey && !event.metaKey) return;
+            if ((!event.ctrlKey && !event.metaKey) || event.deltaY === 0)
+                return;
             event.preventDefault();
-            changeZoom(event.deltaY < 0 ? zoomStep : -zoomStep);
+            changeZoom(event.deltaY < 0 ? 1 : -1);
+        };
+        const onZoomKeyDown = (event: globalThis.KeyboardEvent) => {
+            if (
+                event.defaultPrevented ||
+                event.altKey ||
+                event.isComposing ||
+                viewport.closest("[hidden]") ||
+                (event.target instanceof Element &&
+                    event.target.closest(
+                        "input, textarea, select, [contenteditable], [data-font-target]",
+                    ))
+            )
+                return;
+            const direction = getZoomDirection(event);
+            if (direction === 0) return;
+            event.preventDefault();
+            changeZoom(direction);
         };
         viewport.addEventListener("wheel", onWheel, { passive: false });
-        return () => viewport.removeEventListener("wheel", onWheel);
+        window.addEventListener("keydown", onZoomKeyDown);
+        return () => {
+            viewport.removeEventListener("wheel", onWheel);
+            window.removeEventListener("keydown", onZoomKeyDown);
+        };
     }, [changeZoom, result?.renderId]);
 
     if (!result) {
-        return <div className="graph-empty">{emptyMessage}</div>;
+        return emptyMessage ? (
+            <div className="graph-empty">{emptyMessage}</div>
+        ) : null;
     }
 
+    const onViewportKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (
+            event.defaultPrevented ||
+            event.altKey ||
+            event.nativeEvent.isComposing
+        )
+            return;
+        if (!event.ctrlKey && !event.metaKey) {
+            switch (event.key.toLowerCase()) {
+                case "enter":
+                case " ":
+                    if (
+                        dependencyTarget(event.target, layer) ||
+                        sourceNodeTarget(event.target)
+                    ) {
+                        event.preventDefault();
+                        activateTarget(event.target);
+                    }
+                    return;
+                case "escape":
+                    if (selectionInRegion || highlightedNodes?.size) {
+                        event.preventDefault();
+                        clearSelection();
+                    } else if (focusedRegion !== "all") {
+                        event.preventDefault();
+                        focusRegion("all");
+                    }
+                    return;
+                case "d":
+                    if (canShowDependencies && !event.repeat) {
+                        event.preventDefault();
+                        if (
+                            event.target instanceof Element &&
+                            event.target.closest("g.cfg-edge")
+                        )
+                            viewportRef.current?.focus({ preventScroll: true });
+                        if (event.shiftKey) toggleDependenciesOnly();
+                        else toggleDependencies();
+                    }
+                    return;
+                case "f":
+                    event.preventDefault();
+                    if (event.shiftKey) focusRegion("all");
+                    else fit();
+                    return;
+                case "?":
+                    event.preventDefault();
+                    if (!event.repeat) setHelpOpen((open) => !open);
+                    return;
+            }
+        }
+    };
+
     return (
-        <div
-            className="graph-view"
-            data-testid="analysis-graph"
-            onKeyDown={(event) => {
-                if (
-                    (dependencyTarget(event.target) ||
-                        sourceNodeTarget(event.target)) &&
-                    !event.ctrlKey &&
-                    !event.metaKey &&
-                    (event.key === "Enter" || event.key === " ")
-                ) {
-                    event.preventDefault();
-                    activateTarget(event.target);
-                    return;
-                }
-                if (
-                    event.key === "Escape" &&
-                    (focusedRegion !== "all" ||
-                        selection ||
-                        highlightedNodes?.size) &&
-                    event.target instanceof Element &&
-                    event.target.closest(".graph-viewport")
-                ) {
-                    event.preventDefault();
-                    onSelectNode?.(null);
-                    setSelection(null);
-                    if (focusedRegion !== "all") focusRegion("all");
-                    return;
-                }
-                if (!event.ctrlKey && !event.metaKey) return;
-                const direction = getZoomDirection(event);
-                if (direction === 0) return;
-                event.preventDefault();
-                changeZoom(direction * zoomStep);
-            }}
-        >
-            <div
-                className="graph-controls"
-                aria-label="Graph zoom"
-                title="Ctrl/⌘ + mouse wheel or +/-"
-            >
-                {dependencies && (
-                    <div
-                        className="graph-layer-controls"
-                        role="group"
-                        aria-label="Graph layers"
-                    >
-                        {graphLayers.map((nextLayer) => (
-                            <button
-                                key={nextLayer}
-                                type="button"
-                                aria-pressed={layer === nextLayer}
-                                onClick={() => setLayer(nextLayer)}
-                            >
-                                {nextLayer}
-                            </button>
-                        ))}
-                        <button
-                            type="button"
-                            aria-pressed={showAll}
-                            disabled={!dependencies.length || layer === "CFG"}
-                            onClick={toggleShowAll}
-                        >
-                            Show all dependencies
-                        </button>
-                        <button
-                            type="button"
-                            disabled={!selection}
-                            onClick={() => setSelection(null)}
-                        >
-                            Clear selection
-                        </button>
-                    </div>
-                )}
-                {regions.length > 1 && (
-                    <select
-                        className="graph-focus-select"
-                        aria-label="Focused function graph"
-                        value={focusedRegion}
-                        onChange={(event) => focusRegion(event.target.value)}
-                    >
-                        <option value="all">All graphs</option>
-                        {regions.map((region) => (
-                            <option key={region.index} value={region.index}>
-                                {region.label}
-                            </option>
-                        ))}
-                    </select>
-                )}
-                <button
-                    type="button"
-                    aria-label="Zoom out"
-                    disabled={zoom <= minZoom}
-                    onClick={() => changeZoom(-zoomStep)}
-                >
-                    −
-                </button>
-                <output aria-label="Graph zoom">
-                    {Math.round(zoom * 100)}%
-                </output>
-                <button
-                    type="button"
-                    aria-label="Zoom in"
-                    disabled={zoom >= maxZoom}
-                    onClick={() => changeZoom(zoomStep)}
-                >
-                    +
-                </button>
-                <button
-                    type="button"
-                    className="graph-fit-button"
-                    disabled={fitToPane && zoom === minZoom}
-                    onClick={() => focusRegion("all")}
-                >
-                    Fit
-                </button>
-            </div>
+        <div className="graph-view" data-testid="analysis-graph">
+            <GraphControls
+                regionLabels={regions.map(({ label }) => label)}
+                focusedRegion={focusedRegion}
+                onFocusRegion={focusRegion}
+                layer={canShowDependencies ? layer : undefined}
+                onToggleDependencies={toggleDependencies}
+                onToggleDependenciesOnly={toggleDependenciesOnly}
+                helpOpen={helpOpen}
+                onHelpChange={setHelpOpen}
+                zoomPercent={Math.round(zoom * 100)}
+                canZoomIn={zoom < maxZoom}
+                canZoomOut={zoom > minZoom}
+                onZoomIn={() => changeZoom(1)}
+                onZoomOut={() => changeZoom(-1)}
+                onFit={fit}
+            />
             <div
                 ref={viewportRef}
                 className="graph-viewport"
                 data-testid="graph-viewport"
                 tabIndex={0}
-                aria-label="Graph viewport. Double-click a function graph to focus it. Press Escape to show all graphs."
+                aria-label="Graph viewport"
+                onKeyDown={onViewportKeyDown}
+                onScroll={onScroll}
                 onPointerDown={(event) => {
                     if (
-                        !dependencyTarget(event.target) &&
+                        !dependencyTarget(event.target, layer) &&
                         !sourceNodeTarget(event.target)
                     ) {
                         event.currentTarget.focus({ preventScroll: true });
@@ -375,12 +359,6 @@ export function GraphView({
                     style={{
                         width: `${zoom * 100}%`,
                         height: `${zoom * 100}%`,
-                        minWidth: fitToPane
-                            ? undefined
-                            : viewBoxSize.width * zoom,
-                        minHeight: fitToPane
-                            ? undefined
-                            : viewBoxSize.height * zoom,
                     }}
                     dangerouslySetInnerHTML={cleanMarkup}
                 />
@@ -393,17 +371,6 @@ function graphFunctionIndex(id: string | undefined) {
     return id?.match(
         /^(?:cluster_|(?:ast_|cfg_|cdg_)?f)(\d+)(?:_[ne]\d+)?$/,
     )?.[1];
-}
-
-function getViewBoxSize(viewBox: string) {
-    const [, , width = 0, height = 0] = viewBox
-        .trim()
-        .split(/[\s,]+/)
-        .map(Number);
-    return {
-        width: Number.isFinite(width) && width > 0 ? width : 0,
-        height: Number.isFinite(height) && height > 0 ? height : 0,
-    };
 }
 
 function boundsInRootCoordinates(

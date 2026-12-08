@@ -2,21 +2,19 @@ import { useEffect, useState, type RefObject } from "react";
 import { setSvgTooltip } from "./svg-tooltip";
 import type { ControlDependency } from "./types";
 
-export const graphLayers = ["CFG", "CDG", "Both"] as const;
-type GraphLayer = (typeof graphLayers)[number];
+export type GraphLayer = "CFG" | "CDG" | "Both";
 
 export function useControlDependencies(
     dependencies: readonly ControlDependency[] | undefined,
+    renderId: number | undefined,
     canvasRef: RefObject<HTMLDivElement | null>,
 ) {
-    const [layer, setLayer] = useState<GraphLayer>("Both");
+    const [layer, setLayer] = useState<GraphLayer>("CFG");
     const [selection, setSelection] = useState<string | null>(null);
-    const [showAll, setShowAll] = useState(false);
 
     useEffect(() => {
-        setLayer("Both");
+        setLayer("CFG");
         setSelection(null);
-        setShowAll(false);
         if (!dependencies) return;
 
         const groups = getGroups(canvasRef.current);
@@ -39,7 +37,7 @@ export function useControlDependencies(
                     : undefined;
             if (
                 branchGroup &&
-                makeSelectable(branchGroup, "Show dependent nodes")
+                markDependencyTarget(branchGroup, "Show dependent nodes")
             ) {
                 addBranchHitArea(branchGroup);
             }
@@ -62,16 +60,54 @@ export function useControlDependencies(
             }
             if (dependencyGroup && outcomeLabel)
                 setSvgTooltip(dependencyGroup, `CDG · ${outcomeLabel}`);
-            makeSelectable(groups.get(dependent), "Show controllers");
+            markDependencyTarget(groups.get(dependent), "Show controllers");
         }
-    }, [canvasRef, dependencies]);
+    }, [canvasRef, dependencies, renderId]);
+
+    useEffect(() => {
+        if (layer === "CFG") return;
+        const targets = Array.from(
+            canvasRef.current?.querySelectorAll<SVGGElement>(
+                "g[data-dependency-selectable]:not([data-source-node])",
+            ) ?? [],
+        );
+        for (const group of targets) {
+            if (layer === "CDG" && group.classList.contains("cfg-edge"))
+                continue;
+            const action = group.getAttribute("data-dependency-selectable")!;
+            const label = group.querySelector("text")?.textContent?.trim();
+            group.setAttribute("tabindex", "0");
+            group.setAttribute("role", "button");
+            group.setAttribute("aria-pressed", "false");
+            group.setAttribute(
+                "aria-label",
+                label ? `${action}: ${label}` : action,
+            );
+        }
+        return () => {
+            for (const group of targets) {
+                for (const attribute of [
+                    "tabindex",
+                    "role",
+                    "aria-pressed",
+                    "aria-label",
+                ])
+                    group.removeAttribute(attribute);
+            }
+        };
+    }, [canvasRef, dependencies, layer, renderId]);
 
     useEffect(() => {
         if (!dependencies || !selection) return;
 
         const groups = getGroups(canvasRef.current);
         const selected = groups.get(selection);
-        selected?.setAttribute("aria-pressed", "true");
+        const dependencyButton = selected?.matches(
+            '[role="button"]:not([data-source-node])',
+        )
+            ? selected
+            : undefined;
+        dependencyButton?.setAttribute("aria-pressed", "true");
         const highlighted = new Set<SVGGElement>();
         for (const {
             id,
@@ -91,37 +127,44 @@ export function useControlDependencies(
         for (const group of highlighted)
             group.classList.add("dependency-related");
         return () => {
-            selected?.setAttribute("aria-pressed", "false");
+            if (dependencyButton?.hasAttribute("role"))
+                dependencyButton.setAttribute("aria-pressed", "false");
             for (const group of highlighted)
                 group.classList.remove("dependency-related");
         };
-    }, [canvasRef, dependencies, selection]);
+    }, [canvasRef, dependencies, layer, renderId, selection]);
 
     const toggleSelection = (id: string) => {
-        setShowAll(false);
         setSelection((previous) => (previous === id ? null : id));
     };
 
-    const toggleShowAll = () => {
+    const toggleDependencies = () => {
         setSelection(null);
-        setShowAll((previous) => !previous);
+        setLayer((previous) => (previous === "Both" ? "CFG" : "Both"));
+    };
+
+    const toggleDependenciesOnly = () => {
+        setLayer((previous) => (previous === "CDG" ? "Both" : "CDG"));
     };
 
     return {
         layer,
-        setLayer,
         selection,
         setSelection,
         toggleSelection,
-        showAll,
-        toggleShowAll,
+        toggleDependencies,
+        toggleDependenciesOnly,
     };
 }
 
-export function dependencyTarget(target: EventTarget | null) {
-    return target instanceof Element
-        ? target.closest<SVGGElement>("g[data-dependency-selectable]")
-        : null;
+export function dependencyTarget(
+    target: EventTarget | null,
+    layer: GraphLayer,
+) {
+    if (layer === "CFG" || !(target instanceof Element)) return null;
+    const group = target.closest<SVGGElement>("g[data-dependency-selectable]");
+    if (layer === "CDG" && group?.classList.contains("cfg-edge")) return null;
+    return group;
 }
 
 function getGroups(canvas: HTMLDivElement | null) {
@@ -132,15 +175,10 @@ function getGroups(canvas: HTMLDivElement | null) {
     );
 }
 
-function makeSelectable(group: SVGGElement | undefined, action: string) {
+function markDependencyTarget(group: SVGGElement | undefined, action: string) {
     if (!group || group.hasAttribute("data-dependency-selectable"))
         return false;
-    const label = group.querySelector("text")?.textContent?.trim();
-    group.setAttribute("data-dependency-selectable", "");
-    group.setAttribute("tabindex", "0");
-    group.setAttribute("role", "button");
-    group.setAttribute("aria-pressed", "false");
-    group.setAttribute("aria-label", label ? `${action}: ${label}` : action);
+    group.setAttribute("data-dependency-selectable", action);
     return true;
 }
 

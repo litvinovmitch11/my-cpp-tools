@@ -16,6 +16,8 @@ export type AnalysisGraphError = {
     diagnostics?: string;
 };
 
+export type AnalysisMode = Extract<AnalysisKind, "ast" | "cfg">;
+
 export function useAnalysisGraph() {
     const {
         status: graphvizStatus,
@@ -27,7 +29,7 @@ export function useAnalysisGraph() {
         restart,
     } = useGraphviz();
     const requestRef = useRef<AbortController | null>(null);
-    const [kind, setKind] = useState<AnalysisKind>("ast");
+    const [kind, setKind] = useState<AnalysisMode>("cfg");
     const [requestStatus, setRequestStatus] = useState<RequestStatus>("idle");
     const [requestError, setRequestError] = useState<AnalysisGraphError | null>(
         null,
@@ -49,7 +51,7 @@ export function useAnalysisGraph() {
     }, [clear]);
 
     const selectKind = useCallback(
-        (nextKind: AnalysisKind) => {
+        (nextKind: AnalysisMode) => {
             if (nextKind === kind) return;
             invalidate();
             setKind(nextKind);
@@ -67,14 +69,16 @@ export function useAnalysisGraph() {
             clear();
 
             try {
+                // The layered CDG response includes the CFG and shares its layout.
+                const analysis = kind === "cfg" ? "cdg" : kind;
                 const dot = await buildAnalysisGraph(
-                    kind,
+                    analysis,
                     code,
                     request.signal,
                 );
                 if (requestRef.current !== request) return;
                 setRequestStatus("idle");
-                render(dot, kind);
+                render(dot, analysis);
             } catch (cause) {
                 if (request.signal.aborted) return;
                 setRequestStatus("idle");

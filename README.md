@@ -79,25 +79,43 @@ make dev
 Open `http://127.0.0.1:5173`. `make dev` builds `AstPrinter`, `CfgPrinter`, and
 `CdgPrinter`, starts the Go API on `127.0.0.1:8080`, starts Vite, and stops both
 services together. **Load example** opens one of eight self-contained samples
-from `cpp/examples`. Choose **AST**, **CFG**, or **CDG**, then click the build
-button or press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>.
+from `cpp/examples`. The selector keeps the example name and marks edits.
+**Reset example** restores the original sample. **CFG** is selected by default.
+Choose **AST** to inspect the syntax tree. Click **Build** or press
+<kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> to run the selected analysis.
+Click **my-cpp-tools** in the top left to reload the initial workspace.
+
+Drag the divider to resize the source and graph panes. Double-click the
+divider to reset to an even split. The divider arrows expand either pane and
+restore the previous split. A focused divider responds to the arrow keys to
+resize and to <kbd>Enter</kbd> to reset.
 
 Click a graph node to highlight its source range, or place the caret in the
 editor to highlight every node whose range contains that position. Synthetic
 nodes such as CFG entry and exit can be selected without a source highlight.
 Editing or replacing the source clears the old graph and its mapping.
 
-New results start in **Fit** with all functions visible. Double-click a
-function graph or choose it in the function selector to show it by itself.
-Press <kbd>Escape</kbd> in the graph pane or click **Fit** to restore the
-complete view. Zoom in to read larger graphs.
+The first result starts fitted to the pane with all functions visible. Rebuilding
+the same analysis keeps the current zoom. Double-click a function graph or
+choose it in the function selector to show it by itself.
+**Fit** fits the current view. Click the graph background or use <kbd>Tab</kbd>
+to focus the graph. Press <kbd>F</kbd> to fit the current view or
+<kbd>Shift</kbd> + <kbd>F</kbd> to fit all functions. Zoom with <kbd>+</kbd> and
+<kbd>−</kbd> around the center of the visible graph. The same keys work with
+<kbd>Ctrl</kbd>/<kbd>⌘</kbd> outside the editor and diagnostics.
+<kbd>Escape</kbd> clears the selection, then returns to all functions.
+Click **?** or press <kbd>?</kbd> to list the shortcuts. Click outside the
+help panel or press <kbd>Escape</kbd> to dismiss it.
 
-A CDG result starts in **Both** with dependencies hidden until selected.
-Click a CFG branch arrow to show its dependents, or click a dependent node
-to show its controllers and highlight its source range when available.
-**Show all dependencies** displays the complete dependence layer. In **Both**,
-a dependence and its originating CFG branch share an arrow when they connect
-the same nodes. Other CFG arrows are dimmed while dependencies are shown. A
+**Dependencies** shows the CDG over the CFG from the same build. **CDG only**
+shows just the control dependency edges. Use <kbd>D</kbd> or
+<kbd>Shift</kbd> + <kbd>D</kbd> while the graph has focus to switch these views.
+Click a CFG branch arrow to show its dependents, or click a dependent node to
+show its controllers and highlight its source range when available.
+Click the background to clear the selection and restore all
+dependencies in the current view. In the overlay, a dependence and its
+originating CFG branch share an arrow when they connect the same nodes.
+Other CFG arrows are dimmed while dependencies are shown. A
 CDG label such as `false` gives the outcome of the controlling branch. Hover
 over the arrow or its label for the controlling expression and outcome.
 Dashed amber arrows show exceptional execution. Dotted purple arrows show

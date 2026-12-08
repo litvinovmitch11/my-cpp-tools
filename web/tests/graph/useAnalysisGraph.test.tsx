@@ -40,29 +40,32 @@ describe("useAnalysisGraph", () => {
     });
 
     it.each([
-        ["ast", "digraph AST {}"],
-        ["cfg", "digraph CFG {}"],
-        ["cdg", "digraph CDG {}"],
-    ] as const)("builds and renders a %s graph", async (kind, dot) => {
-        const request = deferred<string>();
-        mocks.buildAnalysisGraph.mockReturnValueOnce(request.promise);
-        const { result } = renderHook(() => useAnalysisGraph());
+        ["ast", "ast", "digraph AST {}"],
+        ["cfg", "cdg", "digraph layered {}"],
+    ] as const)(
+        "builds a %s view using the %s analysis",
+        async (kind, analysis, dot) => {
+            const request = deferred<string>();
+            mocks.buildAnalysisGraph.mockReturnValueOnce(request.promise);
+            const { result } = renderHook(() => useAnalysisGraph());
 
-        if (kind !== "ast") {
-            act(() => result.current.selectKind(kind));
-        }
-        act(() => void result.current.build("int main() {}"));
-        expect(result.current.status).toBe("building");
-        expect(mocks.buildAnalysisGraph).toHaveBeenCalledWith(
-            kind,
-            "int main() {}",
-            expect.any(AbortSignal),
-        );
+            expect(result.current.kind).toBe("cfg");
+            if (kind !== "cfg") {
+                act(() => result.current.selectKind(kind));
+            }
+            act(() => void result.current.build("int main() {}"));
+            expect(result.current.status).toBe("building");
+            expect(mocks.buildAnalysisGraph).toHaveBeenCalledWith(
+                analysis,
+                "int main() {}",
+                expect.any(AbortSignal),
+            );
 
-        request.resolve(dot);
-        await waitFor(() => expect(result.current.status).toBe("ready"));
-        expect(mocks.render).toHaveBeenCalledWith(dot, kind);
-    });
+            request.resolve(dot);
+            await waitFor(() => expect(result.current.status).toBe("ready"));
+            expect(mocks.render).toHaveBeenCalledWith(dot, analysis);
+        },
+    );
 
     it("exposes structured backend diagnostics", async () => {
         mocks.buildAnalysisGraph.mockRejectedValueOnce(
@@ -84,23 +87,23 @@ describe("useAnalysisGraph", () => {
         });
     });
 
-    it("clears state and ignores an AST response after selecting CFG", async () => {
-        const astRequest = deferred<string>();
-        mocks.buildAnalysisGraph.mockReturnValueOnce(astRequest.promise);
+    it("clears state and ignores a CFG response after selecting AST", async () => {
+        const cfgRequest = deferred<string>();
+        mocks.buildAnalysisGraph.mockReturnValueOnce(cfgRequest.promise);
         const { result } = renderHook(() => useAnalysisGraph());
 
         act(() => void result.current.build("first"));
         const signal = mocks.buildAnalysisGraph.mock.calls[0]?.[2] as
             AbortSignal | undefined;
-        act(() => result.current.selectKind("cfg"));
+        act(() => result.current.selectKind("ast"));
 
-        expect(result.current.kind).toBe("cfg");
+        expect(result.current.kind).toBe("ast");
         expect(result.current.status).toBe("ready");
         expect(signal?.aborted).toBe(true);
         expect(mocks.clear).toHaveBeenCalledTimes(2);
 
-        astRequest.resolve("digraph stale {}");
-        await act(async () => astRequest.promise);
+        cfgRequest.resolve("digraph stale {}");
+        await act(async () => cfgRequest.promise);
         expect(mocks.render).not.toHaveBeenCalled();
     });
 
@@ -122,7 +125,7 @@ describe("useAnalysisGraph", () => {
         await waitFor(() =>
             expect(mocks.render).toHaveBeenCalledWith(
                 "digraph current {}",
-                "ast",
+                "cdg",
             ),
         );
     });

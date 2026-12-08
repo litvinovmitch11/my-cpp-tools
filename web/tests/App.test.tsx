@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
     restart: vi.fn(),
     selectKind: vi.fn(),
     state: {
-        kind: "ast" as "ast" | "cfg" | "cdg",
+        kind: "cfg" as "ast" | "cfg",
         status: "ready" as
             | "initializing"
             | "ready"
@@ -58,23 +58,21 @@ vi.mock("../src/graph/useAnalysisGraph", () => ({
 describe("App", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.state.kind = "ast";
+        mocks.state.kind = "cfg";
         mocks.state.status = "ready";
         mocks.state.result = null;
         mocks.state.error = null;
     });
 
-    it("selects AST by default and lets the user choose CFG or CDG", () => {
+    it("selects CFG by default and lets the user choose AST", () => {
         render(<App />);
 
         expect(
-            (screen.getByRole("radio", { name: "AST" }) as HTMLInputElement)
+            (screen.getByRole("radio", { name: "CFG" }) as HTMLInputElement)
                 .checked,
         ).toBe(true);
-        fireEvent.click(screen.getByRole("radio", { name: "CFG" }));
-        expect(mocks.selectKind).toHaveBeenCalledWith("cfg");
-        fireEvent.click(screen.getByRole("radio", { name: "CDG" }));
-        expect(mocks.selectKind).toHaveBeenLastCalledWith("cdg");
+        fireEvent.click(screen.getByRole("radio", { name: "AST" }));
+        expect(mocks.selectKind).toHaveBeenCalledWith("ast");
         expect(mocks.build).not.toHaveBeenCalled();
     });
 
@@ -82,22 +80,9 @@ describe("App", () => {
         mocks.state.kind = "cfg";
         render(<App />);
 
-        expect(screen.getByRole("button", { name: "Build CFG" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Build" })).toBeTruthy();
         expect(screen.getByText("CFG graph")).toBeTruthy();
-        expect(
-            screen.getByText("Enter C++ code and select Build CFG"),
-        ).toBeTruthy();
-    });
-
-    it("uses CDG labels for the selected analysis", () => {
-        mocks.state.kind = "cdg";
-        render(<App />);
-
-        expect(screen.getByRole("button", { name: "Build CDG" })).toBeTruthy();
-        expect(screen.getByText("CDG graph")).toBeTruthy();
-        expect(
-            screen.getByText("Enter C++ code and select Build CDG"),
-        ).toBeTruthy();
+        expect(screen.getByText("Select Build to view the CFG")).toBeTruthy();
     });
 
     it("builds the edited source from the button and keyboard shortcut", () => {
@@ -105,26 +90,33 @@ describe("App", () => {
         const editor = screen.getByRole("textbox", { name: "C++ source" });
         fireEvent.change(editor, { target: { value: "int answer = 42;" } });
 
-        fireEvent.click(screen.getByRole("button", { name: "Build AST" }));
+        fireEvent.click(screen.getByRole("button", { name: "Build" }));
         expect(mocks.build).toHaveBeenLastCalledWith("int answer = 42;");
 
         fireEvent.keyDown(window, { key: "Enter", ctrlKey: true });
         expect(mocks.build).toHaveBeenCalledTimes(2);
     });
 
-    it("loads an example and invalidates the graph without building", () => {
+    it("remembers, marks and resets an edited example without building", () => {
         render(<App />);
-        fireEvent.change(
-            screen.getByRole("combobox", { name: "Load example" }),
-            {
-                target: { value: "range_for" },
-            },
-        );
+        const examples = screen.getByRole("combobox", {
+            name: "Load example",
+        }) as HTMLSelectElement;
+        fireEvent.change(examples, { target: { value: "range_for" } });
         const editor = screen.getByRole("textbox", { name: "C++ source" });
         expect((editor as HTMLTextAreaElement).value).toContain(
             "sumThrowingRange",
         );
-        expect(mocks.invalidate).toHaveBeenCalledOnce();
+        const originalCode = (editor as HTMLTextAreaElement).value;
+        expect(examples.selectedOptions[0]?.text).toBe("Range-based for");
+        fireEvent.change(editor, { target: { value: "int edited;" } });
+        expect(examples.selectedOptions[0]?.text).toBe(
+            "Range-based for (edited)",
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Reset example" }));
+        expect((editor as HTMLTextAreaElement).value).toBe(originalCode);
+        expect(examples.selectedOptions[0]?.text).toBe("Range-based for");
+        expect(mocks.invalidate).toHaveBeenCalledTimes(3);
         expect(mocks.build).not.toHaveBeenCalled();
     });
 
@@ -160,7 +152,7 @@ describe("App", () => {
 
     it.each([
         ["initializing", "Loading Graphviz…"],
-        ["building", "Building AST…"],
+        ["building", "Building CFG…"],
         ["rendering", "Rendering graph…"],
     ] as const)("disables build while status is %s", (status, label) => {
         mocks.state.status = status;
