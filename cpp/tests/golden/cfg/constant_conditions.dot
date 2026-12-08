@@ -1,0 +1,93 @@
+digraph CFG {
+  rankdir="TB";
+  bgcolor="transparent";
+  graph [fontname="Arial", fontcolor="#D4D4D4", pad="0.2", nodesep="0.25", ranksep="0.45"];
+  node [shape="box", style="rounded,filled", fontname="Arial", fontsize="10", fontcolor="#F3F4F6", color="#4B5563", margin="0.12,0.08"];
+  edge [color="#6B7280", penwidth="1.0", arrowsize="0.65", fontname="Arial", fontsize="9", fontcolor="#D4D4D4"];
+  subgraph cluster_0 {
+    id="cluster_0";
+    label="shortCircuitAnd : _Bool (void)";
+    color="#4B5563";
+    fontcolor="#D4D4D4";
+    style="rounded";
+    margin="12";
+    f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
+    f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
+    f0_n2 [label="false", node_detail="CXXBoolLiteralExpr false", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n2", source_range="78:83"];
+    f0_n3 [label="check()", node_detail="CallExpr check", shape="diamond", style="dashed,filled", fillcolor="#1F4D3A", color="#D4D4D4", fontcolor="#D4D4D4", id="f0_n3", source_range="87:94"];
+    f0_n4 [label="return %0", fillcolor="#4A3B16", id="f0_n4", source_range="71:94"];
+    f0_n4 -> f0_n1 [id="cfg_f0_e0"];
+    f0_n3 -> f0_n4 [label="true / %0 = true", style="dashed", color="#D4D4D4", id="cfg_f0_e1"];
+    f0_n2 -> f0_n4 [label="false / %0 = false", id="cfg_f0_e2"];
+    f0_n3 -> f0_n4 [label="false / %0 = false", style="dashed", color="#D4D4D4", id="cfg_f0_e3"];
+    f0_n0 -> f0_n2 [id="cfg_f0_e4"];
+  }
+  subgraph cluster_1 {
+    id="cluster_1";
+    label="shortCircuitOr : _Bool (void)";
+    color="#4B5563";
+    fontcolor="#D4D4D4";
+    style="rounded";
+    margin="12";
+    f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
+    f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n1"];
+    f1_n2 [label="true", node_detail="CXXBoolLiteralExpr true", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f1_n2", source_range="130:134"];
+    f1_n3 [label="check()", node_detail="CallExpr check", shape="diamond", style="dashed,filled", fillcolor="#1F4D3A", color="#D4D4D4", fontcolor="#D4D4D4", id="f1_n3", source_range="138:145"];
+    f1_n4 [label="return %0", fillcolor="#4A3B16", id="f1_n4", source_range="123:145"];
+    f1_n4 -> f1_n1 [id="cfg_f1_e0"];
+    f1_n2 -> f1_n4 [label="true / %0 = true", id="cfg_f1_e1"];
+    f1_n3 -> f1_n4 [label="true / %0 = true", style="dashed", color="#D4D4D4", id="cfg_f1_e2"];
+    f1_n3 -> f1_n4 [label="false / %0 = false", style="dashed", color="#D4D4D4", id="cfg_f1_e3"];
+    f1_n0 -> f1_n2 [id="cfg_f1_e4"];
+  }
+  subgraph cluster_2 {
+    id="cluster_2";
+    label="repeatForever : void (void)";
+    color="#4B5563";
+    fontcolor="#D4D4D4";
+    style="rounded";
+    margin="12";
+    f2_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f2_n0"];
+    f2_n1 [label="Exit", shape="oval", style="dashed,filled", fillcolor="#1E3A5F", color="#D4D4D4", fontcolor="#D4D4D4", id="f2_n1"];
+    f2_n2 [label="1 < 2", node_detail="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f2_n2", source_range="182:187"];
+    f2_n3 [label="tick()", node_detail="CallExpr tick", fillcolor="#1E3A5F", id="f2_n3", source_range="193:199"];
+    f2_n2 -> f2_n3 [label="true", id="cfg_f2_e0"];
+    f2_n3 -> f2_n2 [id="cfg_f2_e1"];
+    f2_n0 -> f2_n2 [id="cfg_f2_e2"];
+  }
+  subgraph cluster_3 {
+    id="cluster_3";
+    label="repeatUntilBreak : void (_Bool)";
+    color="#4B5563";
+    fontcolor="#D4D4D4";
+    style="rounded";
+    margin="12";
+    f3_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f3_n0"];
+    f3_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f3_n1"];
+    f3_n2 [label="true", node_detail="CXXBoolLiteralExpr true", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f3_n2", source_range="248:252"];
+    f3_n3 [label="Stop", node_detail="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f3_n3", source_range="264:268"];
+    f3_n4 [label="tick()", node_detail="CallExpr tick", fillcolor="#1E3A5F", id="f3_n4", source_range="287:293"];
+    f3_n3 -> f3_n1 [label="true / break", id="cfg_f3_e0"];
+    f3_n3 -> f3_n4 [label="false", id="cfg_f3_e1"];
+    f3_n2 -> f3_n3 [label="true", id="cfg_f3_e2"];
+    f3_n4 -> f3_n2 [id="cfg_f3_e3"];
+    f3_n0 -> f3_n2 [id="cfg_f3_e4"];
+  }
+  subgraph cluster_4 {
+    id="cluster_4";
+    label="evaluateBeforeBranching : void (_Bool &)";
+    color="#4B5563";
+    fontcolor="#D4D4D4";
+    style="rounded";
+    margin="12";
+    f4_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f4_n0"];
+    f4_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f4_n1"];
+    f4_n2 [label="Flag = false", node_detail="BinaryOperator =", fillcolor="#1E3A5F", id="f4_n2", source_range="352:364"];
+    f4_n3 [label="true", node_detail="CXXBoolLiteralExpr true", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f4_n3", source_range="366:370"];
+    f4_n4 [label="tick()", node_detail="CallExpr tick", fillcolor="#1E3A5F", id="f4_n4", source_range="377:383"];
+    f4_n2 -> f4_n3 [id="cfg_f4_e0"];
+    f4_n3 -> f4_n4 [label="true", id="cfg_f4_e1"];
+    f4_n0 -> f4_n2 [id="cfg_f4_e2"];
+    f4_n4 -> f4_n1 [id="cfg_f4_e3"];
+  }
+}

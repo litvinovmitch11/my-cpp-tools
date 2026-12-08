@@ -163,7 +163,7 @@ struct AstNodeMetadata {
   std::optional<std::string> CaseLabel;
   std::optional<std::string> ExceptionType;
   std::optional<ConstexprBranchSelection> ConstexprSelection;
-  std::optional<bool> KnownConditionalOutcome = {};
+  std::optional<bool> KnownBooleanValue = {};
   std::optional<RangeForSemantics> RangeFor;
   std::optional<source::SourceRange> Source;
   FunctionKind FunctionCategory = FunctionKind::Ordinary;

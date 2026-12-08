@@ -103,7 +103,8 @@ static const cfg::FunctionCfgGraph &controlGraph(std::string_view Name) {
   static const auto Graphs = [] {
     ast::FunctionAstGraphs AstGraphs;
     const std::string Examples = MYCPPTOOLS_EXAMPLE_DIR;
-    MYCPPTOOLS_EXPECT_EQ(build({Examples + "/control_semantics.cpp",
+    MYCPPTOOLS_EXPECT_EQ(build({Examples + "/constant_conditions.cpp",
+                                Examples + "/control_semantics.cpp",
                                 Examples + "/coroutines.cpp",
                                 Examples + "/exceptions_and_labels.cpp",
                                 Examples + "/templates_and_methods.cpp"},
@@ -440,6 +441,59 @@ static void resolvesOrderedHandlersAndPreservesRealCatchInitialization() {
                        cfg::CfgExpressionKind::CaughtException);
 }
 
+static void omitsImpossibleBranchesOfKnownConditions() {
+  const auto &And = controlGraph("shortCircuitAnd");
+  const auto &Or = controlGraph("shortCircuitOr");
+  for (const auto *Function : {&And, &Or}) {
+    const auto &Graph = Function->graph();
+    const auto Reachable = cfg::computeReachableNodes(*Function);
+    const auto Predicate =
+        Graph.edge(Graph.outgoingEdges(Function->entry()).front()).Target;
+    const auto &Branches = Graph.outgoingEdges(Predicate);
+    MYCPPTOOLS_EXPECT_EQ(Branches.size(), 1U);
+    const auto &Branch = Graph.edge(Branches.front());
+    const bool IsOr = Function == &Or;
+    MYCPPTOOLS_EXPECT_EQ(Branch.Payload.Kind,
+                         IsOr ? cfg::CfgEdgeKind::TrueBranch
+                              : cfg::CfgEdgeKind::FalseBranch);
+    MYCPPTOOLS_EXPECT_EQ(Branch.Payload.Writes.size(), 1U);
+    MYCPPTOOLS_EXPECT_EQ(Branch.Payload.Writes.front().Expression.Text,
+                         IsOr ? "true" : "false");
+    bool FoundSkippedCall = false;
+    for (const auto &Node : Graph.nodes()) {
+      if (Node.Payload.Display.Label == "check()") {
+        FoundSkippedCall = true;
+        MYCPPTOOLS_EXPECT_TRUE(!Reachable[Node.Id.value()]);
+      }
+    }
+    MYCPPTOOLS_EXPECT_TRUE(FoundSkippedCall);
+  }
+
+  const auto &Loop = controlGraph("repeatForever");
+  const auto &Body =
+      findEdge(Loop, cfg::CfgEdgeKind::TrueBranch, "1 < 2", "tick()");
+  MYCPPTOOLS_EXPECT_EQ(Loop.graph().outgoingEdges(Body.Source).size(), 1U);
+  MYCPPTOOLS_EXPECT_TRUE(
+      !cfg::computeReachableNodes(Loop)[Loop.exit().value()]);
+
+  const auto &WithBreak = controlGraph("repeatUntilBreak");
+  const auto &Break =
+      findEdge(WithBreak, cfg::CfgEdgeKind::TrueBranch, "Stop", "Exit");
+  MYCPPTOOLS_EXPECT_EQ(Break.Payload.Jumps.size(), 1U);
+  MYCPPTOOLS_EXPECT_EQ(Break.Payload.Jumps.front().Kind,
+                       cfg::CfgTransferKind::Break);
+  MYCPPTOOLS_EXPECT_TRUE(
+      cfg::computeReachableNodes(WithBreak)[WithBreak.exit().value()]);
+
+  const auto &SideEffect = controlGraph("evaluateBeforeBranching");
+  (void)findEdge(SideEffect, cfg::CfgEdgeKind::Flow, "Entry", "Flag = false");
+  (void)findEdge(SideEffect, cfg::CfgEdgeKind::Flow, "Flag = false", "true");
+  const auto &Taken =
+      findEdge(SideEffect, cfg::CfgEdgeKind::TrueBranch, "true", "tick()");
+  MYCPPTOOLS_EXPECT_EQ(SideEffect.graph().outgoingEdges(Taken.Source).size(),
+                       1U);
+}
+
 int main() {
   return mycpptools::test::runTests({
       {"maps macro expansion ranges to the main file",
@@ -473,5 +527,7 @@ int main() {
        separatesKnownThrowsFromUnknownCallExceptions},
       {"resolves ordered handlers and preserves real catch initialization",
        resolvesOrderedHandlersAndPreservesRealCatchInitialization},
+      {"omits impossible branches of known conditions",
+       omitsImpossibleBranchesOfKnownConditions},
   });
 }

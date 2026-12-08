@@ -99,6 +99,7 @@ set(MYCPPTOOLS_EXAMPLES
     basic
     branches
     clang_extensions
+    constant_conditions
     constexpr
     control_flow
     control_semantics

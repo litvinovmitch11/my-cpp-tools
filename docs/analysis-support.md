@@ -44,6 +44,7 @@ coverage](ast-model.md).
 | --- | --- | --- |
 | Function boundaries | Exactly one entry and exit; unreachable nodes retained and marked by reachability | `basic`, `unreachable` |
 | Branches | `if`, nested conditions, `&&`, `||`, `!`, and conditional expressions preserve branching, including throwing arms. A directly returned conditional ends each normal arm with its own return. Other conditional consumers can use one shared result | `branches`, `expressions`, `control_semantics`, `templates_and_methods` |
+| Known Boolean conditions | Only feasible outcomes are connected for side-effect-free known Boolean tests, including tests inside short-circuit expressions and loops. Skipped source nodes remain in the graph. | `constant_conditions`, `control_semantics` |
 | Operand sequencing | Typed operands, right-before-left assignment, left-before-right shifts, and callable selection before arguments | `expressions`, `control_semantics` |
 | Initialization | Typed declarations own ordered initializers, nested lists, and array dimensions and fill information when available. Structured bindings retain their symbols | `expressions`, `control_semantics` |
 | Loops | Classic `for`, range-for, `while`, `do`/`while`, nesting, `break`, and `continue` | `loops`, `control_flow`, `range_for` |

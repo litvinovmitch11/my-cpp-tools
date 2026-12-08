@@ -6,15 +6,14 @@ and browser presentation so each concern can evolve and be tested separately.
 
 ## System overview
 
-The browser exposes AST, CFG, and CDG through one selector and rendering path.
+The browser offers AST and CFG builds, with CFG selected by default. The CFG
+result also supplies the CDG layer.
 
 ```text
-C++ source + AST/CFG/CDG selection
-    -> versioned Go API route
-    -> AstPrinter, CfgPrinter, or CdgPrinter
-    -> AST, CFG, or CDG DOT
-    -> Graphviz Web Worker
-    -> sanitized interactive SVG
+Browser AST -> POST /api/v1/ast -> AstPrinter -> AST DOT
+Browser CFG -> POST /api/v1/cdg -> CdgPrinter -> layered CFG and CDG DOT
+
+DOT -> Graphviz Web Worker -> sanitized interactive SVG
 ```
 
 The CDG route uses all three native analysis stages.
@@ -46,13 +45,13 @@ passes, or third-party CFG/CDG builders.
 
 The backend exposes separate versioned AST, CFG, and CDG routes, validates requests,
 manages one shared bounded pool of native processes, and maps failures to safe
-errors. It does not recreate native analysis algorithms and never compiles or
-executes submitted programs. Native exit codes distinguish rejected source
-from internal analysis failures.
+errors. The standalone CFG route runs `CfgPrinter` and returns execution edges.
+The backend invokes native tools for syntax and graph analysis. Native exit
+codes distinguish rejected source from internal analysis failures.
 
 ### Web client
 
-The browser provides the editor, AST/CFG/CDG selection, and graph interaction.
+The browser provides the editor, AST/CFG selection, and graph interaction.
 The example selector loads a curated set of self-contained `.cpp` files
 directly from the native example corpus. Loading a file replaces the editor
 text. A build starts on explicit user action.
@@ -65,9 +64,9 @@ using the source snapshot submitted for analysis. Edits abort the current
 HTTP request and invalidate any graph or pending layout for that snapshot.
 
 The graph pane starts fitted to all functions. Function focus changes the
-viewport and visibility of function groups in the existing SVG. The CDG
-controls switch edge layers within the same layout. The native analysis
-models determine control-dependence semantics.
+viewport and visibility of function groups in the existing SVG. The CFG build
+displays execution edges first. The CDG controls switch among execution,
+dependence, and overlay views within the same layout.
 
 ## Native module layout
 

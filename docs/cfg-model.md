@@ -89,8 +89,7 @@ edges can read `true / %0 = Right` and `false / %0 = Left` before the action
 that consumes `%0`. Nested conditionals write to the same result when one
 feeds an arm of another. Nonthrowing implicit conversions on those arms are
 part of the written expressions. The result retains the expression's value
-category. A selector proven constant without side effects retains only its
-possible outgoing edge. Any CFG nodes for the other arm are unreachable.
+category.
 Arms with calls or other operations retain their execution nodes, and a
 `void` conditional has no result write. A member access through the current
 object retains a `this` receiver even when the source leaves it implicit.
@@ -150,6 +149,12 @@ amber stroke.
   Anonymous type spellings omit compiler-generated file locations.
 - Built-in `&&`, `||`, and `?:` preserve short-circuit control flow. The comma
   operator preserves left-to-right sequencing.
+- A Boolean test with a value known without side effects or undefined
+  behavior has only the feasible Boolean edge. This applies to ordinary
+  `if` and loop tests, conditional selectors, and built-in short-circuit
+  operands. Nodes skipped by that test stay in the CFG. Reachability also
+  accounts for other paths, such as jumps to labels. Evaluated side effects
+  and explicit loop exits remain part of the flow.
 - When C++ leaves the order of sibling expression evaluation unspecified, the
   CFG uses stable AST child order as a deterministic normalization. All sibling
   expressions remain present; the order is not a claim about one concrete

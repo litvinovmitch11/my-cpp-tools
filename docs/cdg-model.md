@@ -100,6 +100,8 @@ edge retains:
 - the optional CFG edge label;
 - whether the dependency is ordinary or exceptional control.
 
+An infeasible Boolean outcome omitted from the CFG contributes no control
+dependence. A test with a single successor introduces no control choice.
 Potentially throwing operations can act as controllers because normal and
 exceptional successors are alternative control outcomes. Indirect goto and
 `asm goto` targets are handled the same way as structured branches.
@@ -137,7 +139,8 @@ resolved successor contributes an execution edge. That successor
 post-dominates the throw, so the transition yields no CDG edge. Nodes with
 source ranges inherit them from the CFG.
 
-The browser worker computes the layout using only CFG edges, then routes
+The browser requests the layered result when building in CFG mode. The
+browser worker computes the layout using only CFG edges, then routes
 control dependencies at the fixed node positions. A CFG build starts with
 only execution edges visible. **Dependencies** shows the control dependence
 layer on the same sanitized SVG. Click **CDG only** or press `Shift+D` in
