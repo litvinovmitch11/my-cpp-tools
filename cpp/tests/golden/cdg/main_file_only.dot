@@ -14,12 +14,12 @@ digraph CDG {
     margin="12";
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
-    f0_n2 [label="return helperFromHeader(Value)", fillcolor="#4A3B16", id="f0_n2", source_range="72:102"];
-    f0_n3 [label="CallExpr helperFromHeader", fillcolor="#1E3A5F", id="f0_n3", source_range="79:102"];
-    f0_n2 -> f0_n1 [class="cfg-edge", id="cfg_f0_e0"];
-    f0_n3 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", class="cfg-edge", id="cfg_f0_e1"];
-    f0_n3 -> f0_n2 [class="cfg-edge", id="cfg_f0_e2"];
-    f0_n0 -> f0_n3 [class="cfg-edge", id="cfg_f0_e3"];
-    f0_n3 -> f0_n2 [label="flow", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
+    f0_n2 [label="%0 = helperFromHeader(Value)", node_detail="CallExpr helperFromHeader", fillcolor="#1E3A5F", id="f0_n2", source_range="79:102"];
+    f0_n3 [label="return %0", fillcolor="#4A3B16", id="f0_n3", source_range="72:102"];
+    f0_n2 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", class="cfg-edge exceptional-flow", id="cfg_f0_e0"];
+    f0_n3 -> f0_n1 [class="cfg-edge", id="cfg_f0_e1"];
+    f0_n2 -> f0_n3 [class="cfg-edge", id="cfg_f0_e2"];
+    f0_n0 -> f0_n2 [class="cfg-edge", id="cfg_f0_e3"];
+    f0_n2 -> f0_n3 [label="flow", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
   }
 }

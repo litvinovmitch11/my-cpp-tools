@@ -255,6 +255,15 @@ input without identity collisions.
 New dedicated tests should be added before downstream analysis starts relying
 on the detailed shape of one of these constructs.
 
+Initializer lists use semantic subobject order when available. The adapter
+records array extents and implicit fill while preserving nested lists.
+Range-for metadata records the iterator protocol and constant or dependent
+array bounds when available. It also carries possible exceptions for
+unresolved protocol operations. Structured binding components carry
+function-local symbol IDs. Type spellings omit compiler-generated locations
+of anonymous types. File and time macros retain their source spelling in
+literal labels so the graph does not embed compiler-derived paths or times.
+
 ## Deliberate non-goals
 
 The AST graph does not currently model:

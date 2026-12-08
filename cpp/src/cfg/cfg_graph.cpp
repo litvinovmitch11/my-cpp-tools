@@ -227,9 +227,16 @@ std::string_view toString(CfgEdgeKind Kind) noexcept {
 }
 
 FunctionCfgGraph::FunctionCfgGraph(source::FunctionInfo Function,
-                                   CfgGraph Graph, CfgNodeId Exit)
-    : Function(std::move(Function)), Graph(std::move(Graph)), Exit(Exit) {
+                                   CfgGraph Graph, CfgNodeId Exit,
+                                   std::vector<CfgExpression> Parameters)
+    : Function(std::move(Function)), Graph(std::move(Graph)), Exit(Exit),
+      Parameters(std::move(Parameters)) {
   validateCfgGraph(this->Graph, this->Exit);
+}
+
+const std::vector<CfgExpression> &
+FunctionCfgGraph::parameters() const noexcept {
+  return Parameters;
 }
 
 const source::FunctionInfo &FunctionCfgGraph::function() const noexcept {

@@ -29,10 +29,10 @@ kept as atomic operations, and unknown statement wrappers preserve the control
 flow of their children. New Clang syntax therefore cannot be rejected merely
 because the CFG has no dedicated spelling for it.
 
-Completed CFGs own their data and retain only project node IDs, strings, and
-byte ranges. Building a collection is transactional: either every function CFG
-is returned, or one typed structural error is returned and no partial DOT is
-written.
+Completed CFGs own their operations, operands, and control-flow edges. AST IDs
+and byte ranges provide provenance. Building a collection is transactional.
+Success returns every function CFG. A structural failure returns one typed
+error and leaves DOT output empty.
 
 ## Graph contract
 
@@ -46,12 +46,14 @@ CFG nodes have these project-owned kinds:
 | `Entry`, `Exit` | unique function boundaries |
 | `Operation` | an atomic declaration, expression, call, or ordinary statement |
 | `Condition` | a Boolean, switch, exception, or assembly decision |
-| `Transfer` | an explicit non-local transfer inside the function |
-| `Anchor` | a structural target for an empty region, label, join, or suspension point |
-| `NoReturn` | a terminal for the outcome where a potentially throwing call never returns or unwinds to the caller |
+| `Transfer` | return, throw, coroutine return, or computed goto |
+| `Anchor` | a suspended coroutine or a cycle containing only jumps |
+| `NoReturn` | terminal for a non-returning call outcome or an exception escaping a nonthrowing function |
 
-Transfer metadata distinguishes `return`, `break`, `continue`, direct and
-indirect `goto`, `throw`, and `co_return`.
+`break`, `continue`, and direct `goto` are annotations on execution edges.
+The edge retains its original outcome, so a conditional edge can be both
+`true` and a `continue`. Each jump owns its optional source range and the
+target label for a direct goto. Labels attach to the resolved targets.
 
 Edges distinguish normal flow, true and false branches, switch cases and
 default, exceptions, indirect and assembly branches, assembly fallthrough, and
@@ -66,12 +68,37 @@ analyses can relate CFG results to source without borrowing compiler state.
 CFG DOT preserves available ranges using the same `source_range` attribute
 as AST DOT. Entry and exit have no source range.
 
-The viewer uses short, single-line source text when available for expression
-conditions and built-in unary operations. For example, `return -1;` contains
-a value evaluation node labeled `-1` followed by a transfer node labeled
-`return -1`. The value node's tooltip retains the Clang-derived label
-`UnaryOperator -`. The two nodes carry their respective expression and
-statement ranges.
+A CFG action owns its expression, declaration binding or result as applicable.
+Expressions carry types, operand trees, and function-local IDs for known
+symbols and intermediate values. An edge can write a value selected by its
+branch. For example, both outcomes of `&&` may feed a later return through
+one value, with only the true path of the left operand evaluating the right
+operand. The DOT view displays used intermediate values as `%N`.
+
+A conditional expression evaluates its condition and only the selected arm.
+When a `return` directly consumes a conditional, the CFG puts a return on
+each normal arm, including nested selections. It preserves the original
+operand conversions and source range. A throwing arm transfers control to its
+exception target. Calls that can throw retain an execution node before the
+return.
+
+When a later expression or declaration consumes the conditional result,
+simple symbol and literal arms, including their implicit conversions, supply
+the selected result on the outgoing edges. For `Flag ? Right : Left`, the
+edges can read `true / %0 = Right` and `false / %0 = Left` before the action
+that consumes `%0`. Nested conditionals write to the same result when one
+feeds an arm of another. Nonthrowing implicit conversions on those arms are
+part of the written expressions. The result retains the expression's value
+category. A selector proven constant without side effects retains only its
+possible outgoing edge. Any CFG nodes for the other arm are unreachable.
+Arms with calls or other operations retain their execution nodes, and a
+`void` conditional has no result write. A member access through the current
+object retains a `this` receiver even when the source leaves it implicit.
+
+A straight-line definition such as `int Sum = Left + Right;` is a single
+declaration action. `return -1;` is a single transfer with a unary
+expression operand. Expressions with separate control outcomes can still
+appear ahead of the declaration or transfer that consumes their results.
 
 The graph also retains unreachable nodes. `computeReachableNodes` derives
 reachability from `Entry`. DOT renders unreachable nodes and their outgoing
@@ -80,12 +107,17 @@ amber stroke.
 
 ## Construction rules
 
-- Function parameters are descriptive AST data, not executable CFG operations.
+- Function parameters are stored as typed bindings on the CFG function.
 - Constructor initializer expressions execute before the constructor body;
   function-try-block handlers cover exceptions from both regions. Reaching the
   end of a constructor or destructor function-try-block handler implicitly
   rethrows the active exception.
-- A variable initializer executes before its declaration operation.
+- Variable definitions retain the declarator and initialization form.
+  List initializers own ordered elements, nested lists, and available array
+  extents and implicit-fill information. When a list needs separate control
+  flow, element evaluations still run in list order and feed the corresponding
+  positions in the declaration. Structured bindings retain their ordered names,
+  types, and symbol IDs so references in the body can identify them.
 - `return` and `co_return` evaluate their value before transferring to `Exit`.
 - Control-flow-transparent expression wrappers, including source parentheses
   and non-executable compiler cleanup wrappers, do not create CFG nodes; their
@@ -102,28 +134,32 @@ amber stroke.
   a function without any label uses an `unknown` branch to `Exit`.
 - `if`, classic `for`, `while`, `do`/`while`, range-for, and `switch` are built
   directly from semantic AST edge roles.
-- A range-for initializes the range once, checks the iterator against the end,
-  reads and binds the element, executes the body, and advances the iterator.
-  The CFG uses these high-level phases. A named range read and a simple loop
-  variable binding are shown with the corresponding phase. Each phase
-  retains its own potential exception edge. Known nonthrowing calls in the
-  protocol contribute no exception edge of their own. Evaluation of their
-  arguments can still throw.
+- A range-for evaluates and binds its range once. It declares separate
+  begin and end values, compares them, initializes the loop variable from
+  the dereferenced begin value, and increments begin on normal body
+  completion or `continue`. Arrays use the range address and its bound.
+  Other concrete ranges use member calls or argument-dependent lookup.
+  A dependent-sized array retains its bound expression. An unresolved
+  iterator protocol keeps conservative exceptional outcomes. Each protocol
+  phase retains its own exception edge when it may throw, including when a
+  nonthrowing protocol call has a potentially throwing argument.
 - Array iteration uses the same cyclic CFG representation. Exact trip counts
   and termination proofs are outside this model.
-- CFG labels use short source snippets for conditions, unary operations,
-  compound assignments and return statements when those snippets are
-  available. Conditions and unary operations displayed from source retain their
-  original AST labels as tooltips.
+- CFG labels combine short source snippets with typed expressions and
+  intermediate results. Explicit casts retain their conversion spelling.
+  Anonymous type spellings omit compiler-generated file locations.
 - Built-in `&&`, `||`, and `?:` preserve short-circuit control flow. The comma
   operator preserves left-to-right sequencing.
 - When C++ leaves the order of sibling expression evaluation unspecified, the
   CFG uses stable AST child order as a deterministic normalization. All sibling
   expressions remain present; the order is not a claim about one concrete
   runtime execution.
-- Assignment expressions evaluate control-relevant right-hand-side operations
-  before control-relevant left-hand-side operations, including when the
-  assignment itself is used as a condition.
+- Built-in assignments evaluate the right-hand side before the left-hand
+  side. When either side needs separate control flow, the graph evaluates and
+  records both operands in that order, including for assignment conditions.
+  When shifts, subscripts, pointer-to-member operations, or calls need separate
+  control flow, extracting an operand preserves any required earlier
+  evaluation. This includes selecting a callable before evaluating arguments.
 - Unevaluated operands such as those below `sizeof`, `noexcept`, and `requires`
   remain AST data but do not become executable CFG operations. A non-dependent
   `__builtin_choose_expr` builds only its selected expression.
@@ -135,18 +171,31 @@ amber stroke.
 - `try`, typed handlers, catch-all handlers, explicit `throw`, and rethrow are
   represented with exceptional edges. Calls, construction, allocation,
   deletion, `dynamic_cast`, and `typeid` are conservatively marked as
-  potentially throwing by the AST adapter and target the nearest handler
-  dispatch or function exit.
-- `co_await` and `co_yield` use high-level ready, suspend, and resume flow;
-  `co_return` transfers to the function exit. Compiler-generated coroutine
-  state-machine details and exceptional flow from hidden protocol calls are
-  intentionally not copied.
+  potentially throwing by the AST adapter. Default arguments and default
+  member initializers can add exceptional outcomes of their own. Exceptions
+  with an unknown type reach a shared handler dispatch. A known arithmetic
+  throw goes directly to the first matching handler in the nearest applicable
+  scope when the handler types are resolved. Arithmetic handler matching
+  uses canonical types and ignores top-level cv-qualification and references.
+  It does not apply arithmetic conversions. A handler without a local binding
+  or class copy starts at its body. Named bindings and unnamed class catches
+  by value retain initialization from the exception object. An exception
+  from that copy reaches a `std::terminate` terminal. Propagation beyond
+  the function reaches `std::terminate` at a known nonthrowing boundary
+  and `Exit` otherwise. A throwing arm of a conditional has only
+  its exceptional successor.
+- `co_await` and `co_yield` use high-level ready, suspend, and resume flow.
+  An await expression used as an operand supplies an abstract resume
+  result. `co_return` transfers to the function exit. The generated state
+  machine and complete exceptional behavior of hidden protocol calls
+  remain abstractions.
 - Ordinary inline assembly is atomic. `asm goto` has explicit label branches
   and a fallthrough path.
 
-No mandatory merge node is inserted after every branch. Successor fragments
-carry their open exits until a real following operation is known. Anchors are
-used only when a concrete target is required.
+The builder resolves targets before publishing the graph. Empty sequences,
+empty branch bodies, source labels, and loop or switch continuations collapse
+to direct edges. A cycle made entirely of jumps keeps one program point with
+a back edge so reachability and termination analysis can see that path.
 
 ## Abstraction boundaries
 
@@ -157,12 +206,15 @@ source-oriented:
 - calls are intraprocedural atomic operations;
 - potentially throwing operations are conservative rather than a complete
   language-level `noexcept` proof;
-- catch selection is represented as possible handler branches, not a full C++
-  type-matching engine;
+- unknown exceptions, rethrows, and throws outside the modeled arithmetic
+  types use conservative handler branches. Class and pointer matching are
+  outside exact handler selection;
 - object lifetimes, implicit destructor calls, temporary cleanup regions, and
   compiler-generated coroutine machinery are not expanded;
 - unspecified sibling evaluation order is normalized to stable AST order;
-- data flow and value propagation are separate future analyses.
+- general data-flow analysis, complete C++ object and scope semantics, and
+  source regeneration remain outside this model. Opaque constructs retain
+  their existing control-flow abstraction.
 
 These are documented abstractions inside a valid CFG, not unsupported AST
 constructs or reasons for the builder to fail. Builder errors are reserved for

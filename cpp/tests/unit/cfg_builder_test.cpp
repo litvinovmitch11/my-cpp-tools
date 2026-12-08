@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <variant>
@@ -101,6 +102,21 @@ static void buildsShortCircuitReturn() {
   MYCPPTOOLS_EXPECT_EQ(Conditions, std::size_t(2));
   MYCPPTOOLS_EXPECT_EQ(TrueEdges, std::size_t(2));
   MYCPPTOOLS_EXPECT_EQ(FalseEdges, std::size_t(2));
+  std::size_t Writes = 0;
+  for (const auto &Edge : Cfg.graph().edges()) {
+    const auto &Action = Cfg.graph().node(Edge.Target).Payload.Action;
+    if (!Action || Action->Kind != cfg::CfgActionKind::Transfer)
+      continue;
+    MYCPPTOOLS_EXPECT_TRUE(Action->Expression && Action->Expression->Value);
+    MYCPPTOOLS_EXPECT_EQ(Edge.Payload.Writes.size(), 1U);
+    const auto &Write = Edge.Payload.Writes.front();
+    MYCPPTOOLS_EXPECT_EQ(Write.Destination, *Action->Expression->Value);
+    MYCPPTOOLS_EXPECT_EQ(
+        Write.Expression.Text,
+        Edge.Payload.Kind == cfg::CfgEdgeKind::TrueBranch ? "true" : "false");
+    ++Writes;
+  }
+  MYCPPTOOLS_EXPECT_EQ(Writes, 3U);
 }
 
 static void unwrapsTransparentExpressionsInValuesAndConditions() {
@@ -161,8 +177,11 @@ static void unwrapsTransparentExpressionsInValuesAndConditions() {
          Node.Payload.Metadata.AstOrigin == Comparison);
     FoundDivisionOperation =
         FoundDivisionOperation ||
-        (Node.Payload.Kind == cfg::CfgNodeKind::Operation &&
-         Node.Payload.Metadata.AstOrigin == Division);
+        (Node.Payload.Metadata.AstOrigin == ThenReturn && Node.Payload.Action &&
+         Node.Payload.Action->Expression &&
+         Node.Payload.Action->Expression->Kind ==
+             cfg::CfgExpressionKind::Binary &&
+         Node.Payload.Action->Expression->Text == "/");
     FoundTransparentWrapper =
         FoundTransparentWrapper ||
         Node.Payload.Metadata.AstOrigin == ConditionWrapper ||
@@ -229,6 +248,15 @@ static void resolvesGotoAndKeepsUnreachableCode() {
       FoundUnreachableDeadNode = !Reachable[Node.Id.value()];
   }
   MYCPPTOOLS_EXPECT_TRUE(FoundUnreachableDeadNode);
+  const auto &Graph = Cfg.graph();
+  const auto &EntryEdge = Graph.edge(Graph.outgoingEdges(Cfg.entry()).front());
+  MYCPPTOOLS_EXPECT_EQ(EntryEdge.Payload.Kind, cfg::CfgEdgeKind::Flow);
+  MYCPPTOOLS_EXPECT_EQ(EntryEdge.Payload.Jumps.size(), 1U);
+  MYCPPTOOLS_EXPECT_EQ(EntryEdge.Payload.Jumps.front().Kind,
+                       cfg::CfgTransferKind::Goto);
+  MYCPPTOOLS_EXPECT_EQ(EntryEdge.Payload.Jumps.front().TargetLabel, "done");
+  MYCPPTOOLS_EXPECT_EQ(Graph.node(EntryEdge.Target).Payload.Metadata.AstOrigin,
+                       std::optional<ast::AstNodeId>(Return));
 }
 
 static void reportsInvalidAstTransactionally() {
@@ -404,14 +432,17 @@ static void evaluatesAssignmentConditionRightBeforeLeft() {
   for (const cfg::CfgGraph::Edge &Edge : Cfg.graph().edges()) {
     if (Edge.Payload.Kind != cfg::CfgEdgeKind::Flow)
       continue;
-    const std::string &Source =
-        Cfg.graph().node(Edge.Source).Payload.Display.Label;
-    const std::string &Target =
-        Cfg.graph().node(Edge.Target).Payload.Display.Label;
-    RightBeforeLeft =
-        RightBeforeLeft || (Source == "right" && Target == "left");
-    LeftBeforeCondition = LeftBeforeCondition ||
-                          (Source == "left" && Target == "BinaryOperator =");
+    const auto &Source = Cfg.graph().node(Edge.Source).Payload;
+    const auto &Target = Cfg.graph().node(Edge.Target).Payload;
+    RightBeforeLeft = RightBeforeLeft || (Source.Metadata.AstOrigin == Right &&
+                                          Target.Metadata.AstOrigin == Left);
+    LeftBeforeCondition =
+        LeftBeforeCondition ||
+        (Source.Metadata.AstOrigin == Left &&
+         Target.Metadata.AstOrigin == Assignment &&
+         Target.Kind == cfg::CfgNodeKind::Condition && Target.Action &&
+         Target.Action->Expression &&
+         Target.Action->Expression->Kind == cfg::CfgExpressionKind::Assignment);
   }
   MYCPPTOOLS_EXPECT_TRUE(RightBeforeLeft);
   MYCPPTOOLS_EXPECT_TRUE(LeftBeforeCondition);
@@ -568,7 +599,8 @@ static void routesRangeProtocolExceptionsToHandler() {
   const ast::AstNodeId TryBody =
       Fixture.add(ast::AstNodeKind::CompoundStatement, "try body");
   ast::AstNodeMetadata RangeForMetadata;
-  RangeForMetadata.RangeFor = ast::RangeForSemantics{true, true, true, true};
+  RangeForMetadata.RangeFor = ast::RangeForSemantics{
+      true, true, true, true, true, ast::RangeLookup::Member};
   const ast::AstNodeId RangeFor = Fixture.add(
       ast::AstNodeKind::RangeForStatement, "CXXForRangeStmt", RangeForMetadata);
   const ast::AstNodeId Range =
@@ -600,22 +632,91 @@ static void routesRangeProtocolExceptionsToHandler() {
 
   std::size_t RangeExceptionEdges = 0;
   for (const cfg::CfgGraph::Edge &Edge : Cfg.graph().edges()) {
-    const std::string &Source =
-        Cfg.graph().node(Edge.Source).Payload.Display.Label;
-    const std::string &Target =
-        Cfg.graph().node(Edge.Target).Payload.Display.Label;
-    if ((Source == "Get begin/end of range" || Source == "iterator != end?" ||
-         Source == "Read *iterator" || Source == "++iterator") &&
-        Target == "exception dispatch" &&
+    const auto &Source = Cfg.graph().node(Edge.Source).Payload;
+    const auto &Target = Cfg.graph().node(Edge.Target).Payload;
+    if ((Source.Metadata.AstOrigin == RangeFor ||
+         Source.Metadata.AstOrigin == LoopVariable) &&
+        Source.Action && Target.Display.Label == "exception dispatch" &&
         Edge.Payload.Kind == cfg::CfgEdgeKind::ExceptionBranch)
       ++RangeExceptionEdges;
   }
-  MYCPPTOOLS_EXPECT_EQ(RangeExceptionEdges, std::size_t(4));
+  MYCPPTOOLS_EXPECT_EQ(RangeExceptionEdges, std::size_t(5));
+}
+
+static void preservesArrayInitializationOrderAndBindings() {
+  AstFixture Fixture;
+  const auto Body = Fixture.add(ast::AstNodeKind::CompoundStatement, "body");
+  ast::AstNodeMetadata Variable;
+  Variable.Name = "items";
+  Variable.TypeName = "int[4]";
+  Variable.Declarator = "int items[4]";
+  Variable.Symbol = 0;
+  const auto Declaration =
+      Fixture.add(ast::AstNodeKind::VariableDeclaration, "variable", Variable);
+  ast::AstNodeMetadata ListMetadata;
+  ListMetadata.Form = ast::ExpressionForm::InitializerList;
+  ListMetadata.ArrayExtent = "4";
+  ListMetadata.FillsRemainingElements = true;
+  const auto List =
+      Fixture.add(ast::AstNodeKind::OtherExpression, "list", ListMetadata);
+  ast::AstNodeMetadata IncrementMetadata;
+  IncrementMetadata.Operator = "++";
+  const auto First = Fixture.add(ast::AstNodeKind::UnaryExpression, "++value",
+                                 IncrementMetadata);
+  const auto Value =
+      Fixture.add(ast::AstNodeKind::DeclarationReferenceExpression, "value");
+  ast::AstNodeMetadata ThrowingCall;
+  ThrowingCall.Name = "second";
+  ThrowingCall.MayThrow = true;
+  const auto Second =
+      Fixture.add(ast::AstNodeKind::CallExpression, "second()", ThrowingCall);
+
+  Fixture.attach(Fixture.root(), Body, ast::AstEdgeRole::Body);
+  Fixture.attach(Body, Declaration);
+  Fixture.attach(Declaration, List, ast::AstEdgeRole::Initializer);
+  Fixture.attach(List, First);
+  Fixture.attach(First, Value, ast::AstEdgeRole::Operand);
+  Fixture.attach(List, Second);
+  auto Ast = Fixture.finish();
+  auto Result = cfg::buildFunctionCfgGraph(Ast);
+  const auto &Cfg = expectGraph(Result);
+  const auto &Graph = Cfg.graph();
+  const auto FlowTarget = [&Graph](cfg::CfgNodeId Source) {
+    for (const auto Id : Graph.outgoingEdges(Source)) {
+      const auto &Edge = Graph.edge(Id);
+      if (Edge.Payload.Kind == cfg::CfgEdgeKind::Flow)
+        return Edge.Target;
+    }
+    throw std::runtime_error("expected a flow edge");
+  };
+  const auto &FirstNode = Graph.node(FlowTarget(Cfg.entry()));
+  const auto &SecondNode = Graph.node(FlowTarget(FirstNode.Id));
+  const auto &DeclarationNode = Graph.node(FlowTarget(SecondNode.Id));
+  MYCPPTOOLS_EXPECT_EQ(FirstNode.Payload.Metadata.AstOrigin,
+                       std::optional<ast::AstNodeId>(First));
+  MYCPPTOOLS_EXPECT_EQ(SecondNode.Payload.Metadata.AstOrigin,
+                       std::optional<ast::AstNodeId>(Second));
+  MYCPPTOOLS_EXPECT_TRUE(DeclarationNode.Payload.Action.has_value());
+  const auto &Action = *DeclarationNode.Payload.Action;
+  MYCPPTOOLS_EXPECT_EQ(Action.Kind, cfg::CfgActionKind::Declare);
+  MYCPPTOOLS_EXPECT_EQ(Action.Binding->Type, "int[4]");
+  const auto &Initializer = *Action.Expression;
+  MYCPPTOOLS_EXPECT_EQ(Initializer.Kind,
+                       cfg::CfgExpressionKind::InitializerList);
+  MYCPPTOOLS_EXPECT_EQ(Initializer.ArrayExtent, "4");
+  MYCPPTOOLS_EXPECT_TRUE(Initializer.FillsRemainingElements);
+  MYCPPTOOLS_EXPECT_EQ(Initializer.Operands.size(), 2U);
+  MYCPPTOOLS_EXPECT_EQ(Initializer.Operands[0].Value,
+                       FirstNode.Payload.Action->Result);
+  MYCPPTOOLS_EXPECT_EQ(Initializer.Operands[1].Value,
+                       SecondNode.Payload.Action->Result);
 }
 
 int main() {
   return mycpptools::test::runTests({
       {"builds a short-circuit return", buildsShortCircuitReturn},
+      {"preserves array initialization order and bindings",
+       preservesArrayInitializationOrderAndBindings},
       {"unwraps transparent expressions in values and conditions",
        unwrapsTransparentExpressionsInValuesAndConditions},
       {"rejects a malformed transparent expression",

@@ -13,11 +13,11 @@ digraph CFG {
     margin="12";
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
-    f0_n2 [label="return helperFromHeader(Value)", fillcolor="#4A3B16", id="f0_n2", source_range="72:102"];
-    f0_n3 [label="CallExpr helperFromHeader", fillcolor="#1E3A5F", id="f0_n3", source_range="79:102"];
-    f0_n2 -> f0_n1 [id="cfg_f0_e0"];
-    f0_n3 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f0_e1"];
-    f0_n3 -> f0_n2 [id="cfg_f0_e2"];
-    f0_n0 -> f0_n3 [id="cfg_f0_e3"];
+    f0_n2 [label="%0 = helperFromHeader(Value)", node_detail="CallExpr helperFromHeader", fillcolor="#1E3A5F", id="f0_n2", source_range="79:102"];
+    f0_n3 [label="return %0", fillcolor="#4A3B16", id="f0_n3", source_range="72:102"];
+    f0_n2 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f0_e0"];
+    f0_n3 -> f0_n1 [id="cfg_f0_e1"];
+    f0_n2 -> f0_n3 [id="cfg_f0_e2"];
+    f0_n0 -> f0_n2 [id="cfg_f0_e3"];
   }
 }

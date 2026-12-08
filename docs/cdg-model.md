@@ -32,7 +32,12 @@ The kind mapping is:
 | `Condition` | `Predicate` |
 | `Transfer` | `Transfer` |
 | `Anchor` | `Anchor` |
-| `NoReturn` | `NoReturn` |
+| `NoReturn` | `NoReturn`, including modeled `std::terminate` terminals |
+
+Post-dominators and control dependence use the completed CFG after
+continuations and direct jumps have been resolved. Jump annotations and
+branch value writes remain available through the controlling CFG edge.
+A CFG branch marked `true / continue` still gives a `true` control dependence.
 
 The CDG root is the node originating from the CFG entry. Unreachable CFG nodes
 remain in the CDG with `ReachableFromEntry == false`; control dependence inside
@@ -125,8 +130,12 @@ compact relation representation if profiling proves it necessary.
 shared set of nodes, execution edges, and control-dependence edges. Each
 dependence edge identifies its originating CFG branch with `cfgbranch` and
 shows that branch's label or kind. The `sharedcfg` attribute marks dependencies
-whose endpoints match their originating branch. Exceptional control edges
-are dashed. Nodes with source ranges inherit them from the CFG.
+whose endpoints match their originating branch. Dashed amber edges show
+exceptional execution in the CFG. Dotted purple arrows show control
+dependencies on exceptional outcomes. An explicit throw with a single
+resolved successor contributes an execution edge. That successor
+post-dominates the throw, so the transition yields no CDG edge. Nodes with
+source ranges inherit them from the CFG.
 
 The browser worker computes the layout using only CFG edges, then routes
 control dependencies at the fixed node positions. The graph pane switches
@@ -137,7 +146,9 @@ controllers and highlights its source range when available. The default is
 the full layer until the user makes a selection or turns the option off.
 
 In **Both**, a dependency that connects the endpoints of its own
-controlling CFG branch shares that branch's arrow and label. Dependencies to
-other nodes use their own arrows, and the remaining CFG edges are dimmed while
-dependencies are visible. Switching layers preserves node positions and
-selection.
+controlling CFG branch shares that branch's arrow and label. A shared
+exceptional arrow uses the dependence color and the CFG dash pattern. Its
+tooltip identifies both roles. Dependencies to other nodes use their own
+arrows, and the remaining CFG edges are dimmed while dependencies are visible.
+A focused function without visible dependencies keeps its execution edges at
+full opacity. Switching layers preserves node positions and selection.

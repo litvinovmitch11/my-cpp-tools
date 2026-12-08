@@ -30,3 +30,17 @@ int parenthesizedExpressions(int Value) {
     return (Value / 42);
   return Value + 1;
 }
+
+int combineArrayInitializers(int Value) {
+  int First[4] = {++Value, nextValue()};
+  const int Nested[2][2] = {{1, 2}, {3}};
+  int Single{7};
+  return First[0] + Nested[1][1] + Single;
+}
+
+void assignmentWithSideEffect(int Value) { storage()[0] = Value++; }
+
+int directInitializedCall() {
+  int Result = nextValue();
+  return Result;
+}

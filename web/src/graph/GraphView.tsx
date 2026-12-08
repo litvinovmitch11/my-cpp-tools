@@ -68,7 +68,17 @@ export function GraphView({
         highlightedNodes,
         revealHighlightedNode,
     );
-    const dependencyDisplay = showAll ? "all" : selection ? "selected" : "none";
+    const inFocusedRegion = (id: string) =>
+        focusedRegion === "all" || graphFunctionIndex(id) === focusedRegion;
+    const showAllInRegion =
+        showAll &&
+        dependencies?.some(({ controller }) => inFocusedRegion(controller));
+    const selectionInRegion = selection && inFocusedRegion(selection);
+    const dependencyDisplay = showAllInRegion
+        ? "all"
+        : selectionInRegion
+          ? "selected"
+          : "none";
 
     const activateTarget = (value: EventTarget | null) => {
         if (value instanceof Element && value.closest("g.cdg-edge")) return;

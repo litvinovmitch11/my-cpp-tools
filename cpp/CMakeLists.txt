@@ -74,7 +74,9 @@ target_link_libraries(mycpptools_clang_ast
 
 add_library(mycpptools_cfg STATIC
     src/cfg/cfg_builder.cpp
+    src/cfg/cfg_expression.cpp
     src/cfg/cfg_graph.cpp
+    src/cfg/compact_cfg.cpp
 )
 add_library(mycpptools::cfg ALIAS mycpptools_cfg)
 mycpptools_configure_target(mycpptools_cfg)

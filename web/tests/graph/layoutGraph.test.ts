@@ -135,7 +135,13 @@ describe("Graphviz graph layout", () => {
         const exceptionalEdge = exceptions.querySelector(
             "g.cdg-edge.exceptional-control > path",
         );
-        expect(exceptionalEdge?.hasAttribute("stroke-dasharray")).toBe(true);
+        const exceptionalFlow = exceptions.querySelector(
+            "g.cfg-edge.exceptional-flow > path",
+        );
+        expect(exceptionalFlow?.getAttribute("stroke")).toBe("#fbbf83");
+        expect(exceptionalEdge?.getAttribute("stroke")).toBe("#c4b5fd");
+        expect(exceptionalFlow?.getAttribute("stroke-dasharray")).toBe("5,2");
+        expect(exceptionalEdge?.getAttribute("stroke-dasharray")).toBe("1,5");
     });
 
     it("keeps layer controls available for an empty CDG", () => {

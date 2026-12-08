@@ -147,6 +147,19 @@ static void distinguishesExceptionalControl() {
   MYCPPTOOLS_EXPECT_TRUE(FoundExceptionalEdge);
 }
 
+static void aThrowWithOneSuccessorAddsNoControlDependence() {
+  test::CfgTestGraph Builder;
+  const auto Throw = Builder.addNode(cfg::CfgNodeKind::Transfer, "throw 7",
+                                     cfg::CfgTransferKind::Throw);
+  const auto Handler = Builder.addNode(cfg::CfgNodeKind::Operation, "handler");
+  (void)Builder.connect(Builder.Entry, Throw, cfg::CfgEdgeKind::Flow);
+  (void)Builder.connect(Throw, Handler, cfg::CfgEdgeKind::ExceptionBranch,
+                        "catch int");
+  (void)Builder.connect(Handler, Builder.Exit, cfg::CfgEdgeKind::Flow);
+  const auto Cdg = cdg::buildFunctionCdgGraph(Builder.finish());
+  MYCPPTOOLS_EXPECT_EQ(Cdg.graph().edgeCount(), 0U);
+}
+
 static void buildsIndirectAndAsmDependencies() {
   {
     test::CfgTestGraph Builder;
@@ -263,6 +276,8 @@ int main() {
       {"builds loop dependencies", buildsLoopDependencies},
       {"preserves switch branch origins", preservesSwitchBranchOrigins},
       {"distinguishes exceptional control", distinguishesExceptionalControl},
+      {"a throw with one successor adds no control dependence",
+       aThrowWithOneSuccessorAddsNoControlDependence},
       {"builds indirect and asm dependencies",
        buildsIndirectAndAsmDependencies},
       {"retains unreachable dependencies", retainsUnreachableDependencies},

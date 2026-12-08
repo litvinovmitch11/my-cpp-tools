@@ -43,18 +43,19 @@ coverage](ast-model.md).
 | Area | Guaranteed behavior | Regression corpus |
 | --- | --- | --- |
 | Function boundaries | Exactly one entry and exit; unreachable nodes retained and marked by reachability | `basic`, `unreachable` |
-| Branches | `if`, nested conditions, `&&`, `||`, `!`, and conditional expressions preserve branching | `branches`, `expressions` |
-| Assignment | Control-relevant RHS is evaluated before LHS, including assignment conditions | `expressions` |
+| Branches | `if`, nested conditions, `&&`, `||`, `!`, and conditional expressions preserve branching, including throwing arms. A directly returned conditional ends each normal arm with its own return. Other conditional consumers can use one shared result | `branches`, `expressions`, `control_semantics`, `templates_and_methods` |
+| Operand sequencing | Typed operands, right-before-left assignment, left-before-right shifts, and callable selection before arguments | `expressions`, `control_semantics` |
+| Initialization | Typed declarations own ordered initializers, nested lists, and array dimensions and fill information when available. Structured bindings retain their symbols | `expressions`, `control_semantics` |
 | Loops | Classic `for`, range-for, `while`, `do`/`while`, nesting, `break`, and `continue` | `loops`, `control_flow`, `range_for` |
-| Range protocol | Initialization, comparison, element binding, and increment retain exceptional flow by phase. Known nonthrowing protocol calls contribute no exception edge | `range_for`, `range_for_noexcept` adapter fixture |
+| Range protocol | Separate range, begin, end, comparison, element binding, and increment operations. Constant or dependent array bounds and member or ADL lookup. Unresolved protocol operations conservatively retain exception outcomes | `range_for`, `control_semantics`, `range_for_noexcept` adapter fixture |
 | Switch | Cases, default, ranges, and fallthrough have explicit branch edges | `control_flow`, `switch_and_goto`, `clang_extensions` |
-| Labels and goto | Direct and indirect goto, address-taken labels, unresolved-label errors, and unreachable regions | `switch_and_goto`, `clang_extensions`, `exceptions_and_labels` |
-| Exceptions | `try`, typed and catch-all handlers, throw, rethrow, and nearest-handler routing | `exceptions_and_labels`, `range_for` |
+| Labels and goto | Direct goto, break, and continue annotate edges. Computed targets, unreachable regions, and jump-only cycles retain their execution paths | `switch_and_goto`, `clang_extensions`, `exceptions_and_labels` |
+| Exceptions | `try`, typed and catch-all handlers, throw, rethrow, default-argument exceptions, direct routing of known arithmetic throws, and non-returning termination at a known nonthrowing boundary or a throwing catch copy | `exceptions_and_labels`, `range_for`, `control_semantics` |
 | Function try blocks | Constructor initialization is protected; constructor/destructor handlers implicitly rethrow on completion | `local_classes` |
 | Calls | Potentially throwing calls have exceptional flow. A direct `[[noreturn]]` call preserves the outcome where control never returns, including when it can also throw | `branches`, `unreachable` |
 | Compile-time selection | Non-dependent `if constexpr` and builtin choice keep only the selected branch; dependent forms preserve both | `constexpr`, `templates_and_methods`, `clang_extensions` |
 | Lambdas | Capture initializers execute in the enclosing CFG; the lambda body remains opaque there | `lambdas` |
-| Coroutines | `co_await`, `co_yield`, and `co_return` use high-level suspend, resume, and transfer flow | `coroutines` |
+| Coroutines | `co_await`, `co_yield`, and `co_return` use high-level suspend, resume, and transfer flow, including use of an abstract resume result | `coroutines` |
 | Assembly | Ordinary assembly is atomic; `asm goto` has label branches and fallthrough | `clang_extensions` |
 | Unknown syntax | Valid AST nodes without specialized control behavior remain atomic or preserve child flow | all examples |
 
@@ -71,10 +72,10 @@ These behaviors work according to a narrower documented guarantee:
 | --- | --- | --- |
 | Calls | Intraprocedural call operations and conservative exceptional edges | Callee CFG expansion and interprocedural propagation |
 | Exceptions | Possible handler routing and uncaught flow | Complete C++ exception type matching and `noexcept` proof |
-| Range-for | Stable high-level protocol phases | Clang's hidden declarations and exact lowering |
+| Range-for | Project-owned iterator operations and separate exception outcomes | Complete iterator overload and lifetime lowering for dependent or opaque forms |
 | Coroutines | Ready, suspend, resume, and return structure | Generated state machine and hidden protocol-call exceptions |
 | Object lifetime | User-visible initialization and operations | Implicit destruction, temporary cleanup regions, and lifetime analysis |
-| Evaluation order | Standard-mandated sequencing; otherwise stable AST child order | Enumeration of every order permitted by C++ |
+| Evaluation order | Explicitly modeled sequencing and stable extraction in AST child order | Enumeration of every order permitted by C++ |
 | Unknown parser nodes | Retention as atomic operations or transparent child flow | Specialized semantics until a project-owned kind or metadata field is added |
 
 These are valid CFGs within the project model. They must not be reported as

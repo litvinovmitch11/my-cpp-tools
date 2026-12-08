@@ -13,16 +13,14 @@ digraph CFG {
     margin="12";
     f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
     f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
-    f0_n2 [label="return Detailed ? \"line\\n\\\"quoted\\\"\" : \"plain\"", fillcolor="#4A3B16", id="f0_n2", source_range="39:85"];
-    f0_n3 [label="Detailed", node_detail="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n3", source_range="46:54"];
-    f0_n4 [label="ImplicitCastExpr", fillcolor="#1E3A5F", id="f0_n4", source_range="57:75"];
-    f0_n5 [label="ImplicitCastExpr", fillcolor="#1E3A5F", id="f0_n5", source_range="78:85"];
-    f0_n2 -> f0_n1 [id="cfg_f0_e0"];
-    f0_n3 -> f0_n4 [label="true", id="cfg_f0_e1"];
-    f0_n3 -> f0_n5 [label="false", id="cfg_f0_e2"];
-    f0_n4 -> f0_n2 [id="cfg_f0_e3"];
-    f0_n5 -> f0_n2 [id="cfg_f0_e4"];
-    f0_n0 -> f0_n3 [id="cfg_f0_e5"];
+    f0_n2 [label="Detailed", node_detail="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n2", source_range="46:54"];
+    f0_n3 [label="return \"line\\n\\\"quoted\\\"\"", fillcolor="#4A3B16", id="f0_n3", source_range="39:85"];
+    f0_n4 [label="return \"plain\"", fillcolor="#4A3B16", id="f0_n4", source_range="39:85"];
+    f0_n3 -> f0_n1 [id="cfg_f0_e0"];
+    f0_n4 -> f0_n1 [id="cfg_f0_e1"];
+    f0_n2 -> f0_n3 [label="true", id="cfg_f0_e2"];
+    f0_n2 -> f0_n4 [label="false", id="cfg_f0_e3"];
+    f0_n0 -> f0_n2 [id="cfg_f0_e4"];
   }
   subgraph cluster_1 {
     id="cluster_1";
@@ -34,9 +32,7 @@ digraph CFG {
     f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
     f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n1"];
     f1_n2 [label="return '\\\\'", fillcolor="#4A3B16", id="f1_n2", source_range="113:124"];
-    f1_n3 [label="CharacterLiteral '\\\\'", fillcolor="#1E3A5F", id="f1_n3", source_range="120:124"];
     f1_n2 -> f1_n1 [id="cfg_f1_e0"];
-    f1_n3 -> f1_n2 [id="cfg_f1_e1"];
-    f1_n0 -> f1_n3 [id="cfg_f1_e2"];
+    f1_n0 -> f1_n2 [id="cfg_f1_e1"];
   }
 }

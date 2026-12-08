@@ -103,12 +103,47 @@ enum class FunctionKind {
   Destructor,
 };
 
+enum class InitializationKind { Copy, Direct, List };
+
+enum class ExpressionForm {
+  Subscript,
+  Construct,
+  InitializerList,
+  ValueInitialize,
+  OpaqueValue,
+  This,
+};
+
+enum class ValueCategory { PrValue, LValue, XValue };
+
+enum class OperandOrder { Unspecified, LeftToRight, RightToLeft, CalleeFirst };
+
+enum class RangeLookup { Dependent, Array, Member, Adl };
+
+struct DeclaredBinding {
+  std::string Name;
+  std::string Type;
+  std::size_t Symbol;
+};
+
+struct ExceptionMatchType {
+  // A known, non-arithmetic type has no arithmetic key. A dependent type
+  // has no ExceptionMatchType metadata at all.
+  std::optional<std::string> ArithmeticKey;
+};
+
 struct RangeForSemantics {
-  bool InitializationMayThrow = false;
+  bool BeginMayThrow = false;
+  bool EndMayThrow = false;
   bool ConditionMayThrow = false;
   bool ElementMayThrow = false;
   bool IncrementMayThrow = false;
-  bool UsesArray = false;
+  RangeLookup Lookup = RangeLookup::Dependent;
+  std::string ArrayBound = {};
+  std::string RangeType = {};
+  std::string BeginType = {};
+  std::string EndType = {};
+  bool HasDependentArrayBound = false;
 };
 
 [[nodiscard]] std::string_view toString(AstNodeKind Kind) noexcept;
@@ -128,15 +163,36 @@ struct AstNodeMetadata {
   std::optional<std::string> CaseLabel;
   std::optional<std::string> ExceptionType;
   std::optional<ConstexprBranchSelection> ConstexprSelection;
+  std::optional<bool> KnownConditionalOutcome = {};
   std::optional<RangeForSemantics> RangeFor;
   std::optional<source::SourceRange> Source;
   FunctionKind FunctionCategory = FunctionKind::Ordinary;
   bool IsAsmGoto = false;
   bool IsCatchAll = false;
   bool IsTransparent = false;
+  bool HasVoidType = false;
   bool MayThrow = false;
   bool DoesNotReturn = false;
   bool ChildrenAreUnevaluated = false;
+  std::optional<std::size_t> Symbol = {};
+  std::optional<InitializationKind> Initialization = {};
+  std::optional<ExpressionForm> Form = {};
+  std::string Declarator = {};
+  std::string SemanticSpelling = {};
+  bool IsEmptyStatement = false;
+  ValueCategory Category = ValueCategory::PrValue;
+  std::string ArrayExtent = {};
+  bool FillsRemainingElements = false;
+  std::optional<std::size_t> OpaqueIdentity = {};
+  OperandOrder EvaluationOrder = OperandOrder::Unspecified;
+  std::vector<DeclaredBinding> Bindings = {};
+  bool BindingsMayThrow = false;
+  bool IsNonThrowingFunction = false;
+  bool IsFunctionDesignator = false;
+  std::string ExplicitCastType = {};
+  std::optional<ExceptionMatchType> ExceptionMatch = {};
+  bool CatchCopiesObject = false;
+  bool CatchCopyMayThrow = false;
 };
 
 struct AstNodeDisplay {
