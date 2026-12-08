@@ -1,3 +1,7 @@
+import { Graphviz } from "@hpcc-js/wasm-graphviz";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
     act,
     fireEvent,
@@ -7,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { GraphView } from "../../src/graph/GraphView";
+import { layoutGraph } from "../../src/workers/layoutGraph";
 
 const firstGraph = {
     renderId: 1,
@@ -56,24 +61,29 @@ describe("GraphView", () => {
         );
         const svg = container.querySelector("svg");
         const canvas = container.querySelector(".graph-canvas");
-        const showAll = screen.getByRole("button", {
-            name: "Show all dependencies",
+        const dependencies = screen.getByRole("button", {
+            name: "Dependencies",
         });
+        expect(canvas?.getAttribute("data-graph-layer")).toBe("CFG");
         expect(canvas?.getAttribute("data-dependency-display")).toBe("none");
-        fireEvent.click(showAll);
+        expect(
+            screen.queryByRole("button", {
+                name: "Show dependent nodes: true",
+            }),
+        ).toBeNull();
+        const viewport = screen.getByTestId("graph-viewport");
+        fireEvent.pointerDown(viewport);
+        expect(document.activeElement).toBe(viewport);
+        fireEvent.keyDown(viewport, { key: "d" });
         expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
-        expect(showAll.getAttribute("aria-pressed")).toBe("true");
+        expect(dependencies.getAttribute("aria-pressed")).toBe("true");
         const hitArea = container.querySelector("#yes .dependency-hit-area");
         expect(hitArea?.getAttribute("d")).toBe("M0,0 L15,15");
         fireEvent.click(hitArea!);
         expect(canvas?.getAttribute("data-dependency-display")).toBe(
             "selected",
         );
-        expect(showAll.getAttribute("aria-pressed")).toBe("false");
-
-        fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-        fireEvent.click(screen.getByRole("button", { name: "CFG" }));
-        expect(canvas?.getAttribute("data-graph-layer")).toBe("CFG");
+        expect(dependencies.getAttribute("aria-pressed")).toBe("true");
         expect(
             container
                 .querySelector("#work-node")
@@ -85,7 +95,15 @@ describe("GraphView", () => {
                 ?.classList.contains("dependency-related"),
         ).toBe(false);
 
-        fireEvent.click(screen.getByRole("button", { name: "CDG" }));
+        fireEvent.keyDown(viewport, { key: "+" });
+        const view = screen
+            .getByLabelText("Dependency view")
+            .closest("details")!;
+        view.open = true;
+        fireEvent.click(
+            screen.getByRole("button", { name: "Dependencies only" }),
+        );
+        expect(view.open).toBe(false);
         expect(canvas?.getAttribute("data-graph-layer")).toBe("CDG");
         const node = screen.getByRole("button", {
             name: "Show controllers: skip",
@@ -108,10 +126,14 @@ describe("GraphView", () => {
                 ?.classList.contains("dependency-related"),
         ).toBe(true);
 
-        fireEvent.click(
-            screen.getByRole("button", { name: "Clear selection" }),
-        );
+        fireEvent.click(viewport);
+        expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
+        expect(node.getAttribute("aria-pressed")).toBe("false");
+        fireEvent.click(dependencies);
         expect(canvas?.getAttribute("data-dependency-display")).toBe("none");
+        expect(
+            screen.queryByRole("button", { name: "Show controllers: skip" }),
+        ).toBeNull();
         expect(container.querySelector("svg")).toBe(svg);
         expect(
             screen.getByRole("status", { name: "Graph zoom" }).textContent,
@@ -123,6 +145,46 @@ describe("GraphView", () => {
 
         expect(screen.getByText("Build a graph")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "Zoom in" })).toBeNull();
+    });
+
+    it("selects all five exceptional dependencies of the range-for catch return", async () => {
+        const rangeForCdg = readFileSync(
+            resolve(
+                dirname(fileURLToPath(import.meta.url)),
+                "../../../cpp/tests/golden/cdg/range_for.dot",
+            ),
+            "utf8",
+        );
+        const graphviz = await Graphviz.load();
+        const result = {
+            ...layoutGraph(graphviz, rangeForCdg, "cdg"),
+            renderId: 4,
+        };
+        const { container } = render(
+            <GraphView result={result} emptyMessage="Build a graph" />,
+        );
+        const catchReturn = screen.getByRole("button", { name: "return -1" });
+        expect(
+            container
+                .querySelector(".graph-canvas")
+                ?.getAttribute("data-dependency-display"),
+        ).toBe("none");
+        fireEvent.click(screen.getByRole("button", { name: "Dependencies" }));
+        fireEvent.keyDown(catchReturn, { key: "Enter" });
+        expect(
+            container.querySelectorAll(
+                ".cdg-edge.exceptional-control.dependency-related:not([data-shared-dependence])",
+            ),
+        ).toHaveLength(5);
+        expect(
+            container.querySelectorAll(
+                ".cfg-edge.exceptional-flow.dependency-related",
+            ),
+        ).toHaveLength(0);
+        fireEvent.keyDown(catchReturn, { key: "Escape" });
+        expect(container.querySelectorAll(".dependency-related")).toHaveLength(
+            0,
+        );
     });
 
     it("zooms with controls and resets to fit", () => {
@@ -287,7 +349,7 @@ describe("GraphView", () => {
             expect(selector.textContent).toContain("second()");
 
             fireEvent.click(
-                screen.getByRole("button", { name: "Show all dependencies" }),
+                screen.getByRole("button", { name: "Dependencies" }),
             );
             const canvas = container.querySelector(".graph-canvas");
             expect(canvas?.getAttribute("data-dependency-display")).toBe("all");

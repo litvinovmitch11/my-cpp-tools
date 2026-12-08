@@ -79,25 +79,30 @@ make dev
 Open `http://127.0.0.1:5173`. `make dev` builds `AstPrinter`, `CfgPrinter`, and
 `CdgPrinter`, starts the Go API on `127.0.0.1:8080`, starts Vite, and stops both
 services together. **Load example** opens one of eight self-contained samples
-from `cpp/examples`. Choose **AST**, **CFG**, or **CDG**, then click the build
-button or press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>.
+from `cpp/examples`. The selector keeps the example name and marks edits.
+**Reset example** restores the original sample. Choose **AST** or **CFG**,
+then click **Build** or press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd>.
 
 Click a graph node to highlight its source range, or place the caret in the
 editor to highlight every node whose range contains that position. Synthetic
 nodes such as CFG entry and exit can be selected without a source highlight.
 Editing or replacing the source clears the old graph and its mapping.
 
-New results start in **Fit** with all functions visible. Double-click a
-function graph or choose it in the function selector to show it by itself.
-Press <kbd>Escape</kbd> in the graph pane or click **Fit** to restore the
-complete view. Zoom in to read larger graphs.
+New results start fitted to the pane with all functions visible. Double-click
+a function graph or choose it in the function selector to show it by itself.
+**Fit** fits the current view. Click the graph background or use <kbd>Tab</kbd>
+to focus the graph, then press <kbd>F</kbd> to fit or <kbd>+</kbd>/<kbd>−</kbd>
+to zoom. <kbd>Escape</kbd> clears the selection, then returns to all functions.
+The **?** button lists the shortcuts.
 
-A CDG result starts in **Both** with dependencies hidden until selected.
-Click a CFG branch arrow to show its dependents, or click a dependent node
-to show its controllers and highlight its source range when available.
-**Show all dependencies** displays the complete dependence layer. In **Both**,
-a dependence and its originating CFG branch share an arrow when they connect
-the same nodes. Other CFG arrows are dimmed while dependencies are shown. A
+**Dependencies** shows the CDG over the CFG from the same build. Toggle it
+with <kbd>D</kbd> while the graph has focus, or choose **Dependencies only**
+in its menu. Click a CFG branch arrow to show its dependents, or click a
+dependent node to show its controllers and highlight its source range when
+available. Click the background to clear the selection and restore all
+dependencies in the current view. In the overlay, a dependence and its
+originating CFG branch share an arrow when they connect the same nodes.
+Other CFG arrows are dimmed while dependencies are shown. A
 CDG label such as `false` gives the outcome of the controlling branch. Hover
 over the arrow or its label for the controlling expression and outcome.
 Dashed amber arrows show exceptional execution. Dotted purple arrows show

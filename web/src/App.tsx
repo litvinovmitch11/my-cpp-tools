@@ -5,13 +5,13 @@ import {
     useState,
     type CSSProperties,
 } from "react";
-import type { AnalysisKind } from "./api/analysis";
 import { Editor } from "./editor/Editor";
 import { GraphView } from "./graph/GraphView";
 import { mapSourceNodes, nodesAtOffset } from "./graph/sourceMapping";
 import {
     useAnalysisGraph,
     type AnalysisGraphStatus,
+    type AnalysisMode,
 } from "./graph/useAnalysisGraph";
 import { getZoomDirection } from "./keyboard/zoom";
 
@@ -29,6 +29,7 @@ type SourceSelection = { renderId: number } & (
 
 export function App() {
     const [code, setCode] = useState(INITIAL_CODE);
+    const [exampleId, setExampleId] = useState("");
     const [editorFontSize, setEditorFontSize] = useState(15);
     const [diagnosticsFontSize, setDiagnosticsFontSize] = useState(13);
     const [selection, setSelection] = useState<SourceSelection | null>(null);
@@ -42,6 +43,8 @@ export function App() {
         invalidate,
         restart,
     } = useAnalysisGraph();
+    const selectedExample = examples.find(({ id }) => id === exampleId);
+    const exampleEdited = selectedExample && selectedExample.code !== code;
 
     const sourceNodes = useMemo(
         () => result?.sourceNodes && mapSourceNodes(code, result.sourceNodes),
@@ -162,11 +165,6 @@ export function App() {
                         selectedKind={kind}
                         onSelect={selectKind}
                     />
-                    <AnalysisOption
-                        kind="cdg"
-                        selectedKind={kind}
-                        onSelect={selectKind}
-                    />
                 </fieldset>
                 <button
                     className="primary"
@@ -189,26 +187,44 @@ export function App() {
                 <div className="pane" data-font-target="editor">
                     <div className="pane-header pane-header-with-controls">
                         <span>Source</span>
-                        <select
-                            className="source-example-select"
-                            aria-label="Load example"
-                            value=""
-                            onChange={(event) => {
-                                const example = examples.find(
-                                    ({ id }) => id === event.target.value,
-                                );
-                                if (example) replaceSource(example.code);
-                            }}
-                        >
-                            <option value="" disabled>
-                                Load example…
-                            </option>
-                            {examples.map(({ id, label }) => (
-                                <option key={id} value={id}>
-                                    {label}
+                        <div className="source-example-controls">
+                            <select
+                                className="source-example-select"
+                                aria-label="Load example"
+                                value={exampleId}
+                                onChange={(event) => {
+                                    const example = examples.find(
+                                        ({ id }) => id === event.target.value,
+                                    );
+                                    if (!example) return;
+                                    setExampleId(example.id);
+                                    replaceSource(example.code);
+                                }}
+                            >
+                                <option value="" disabled>
+                                    Load example…
                                 </option>
-                            ))}
-                        </select>
+                                {examples.map(({ id, label }) => (
+                                    <option key={id} value={id}>
+                                        {id === exampleId && exampleEdited
+                                            ? `${label} (edited)`
+                                            : label}
+                                    </option>
+                                ))}
+                            </select>
+                            {selectedExample && (
+                                <button
+                                    className="source-example-reset"
+                                    type="button"
+                                    disabled={!exampleEdited}
+                                    onClick={() =>
+                                        replaceSource(selectedExample.code)
+                                    }
+                                >
+                                    Reset example
+                                </button>
+                            )}
+                        </div>
                         <FontSizeControls
                             label="Editor font size"
                             outputLabel="Font size"
@@ -329,9 +345,9 @@ function FontSizeControls({
 }
 
 type AnalysisOptionProps = {
-    kind: AnalysisKind;
-    selectedKind: AnalysisKind;
-    onSelect: (kind: AnalysisKind) => void;
+    kind: AnalysisMode;
+    selectedKind: AnalysisMode;
+    onSelect: (kind: AnalysisMode) => void;
 };
 
 function AnalysisOption({ kind, selectedKind, onSelect }: AnalysisOptionProps) {
@@ -350,11 +366,11 @@ function AnalysisOption({ kind, selectedKind, onSelect }: AnalysisOptionProps) {
     );
 }
 
-function getKindLabel(kind: AnalysisKind) {
+function getKindLabel(kind: AnalysisMode) {
     return kind.toUpperCase();
 }
 
-function getButtonLabel(status: AnalysisGraphStatus, kind: AnalysisKind) {
+function getButtonLabel(status: AnalysisGraphStatus, kind: AnalysisMode) {
     const label = getKindLabel(kind);
     switch (status) {
         case "initializing":
@@ -364,15 +380,15 @@ function getButtonLabel(status: AnalysisGraphStatus, kind: AnalysisKind) {
         case "rendering":
             return "Rendering graph…";
         default:
-            return `Build ${label}`;
+            return "Build";
     }
 }
 
-function getEmptyMessage(status: AnalysisGraphStatus, kind: AnalysisKind) {
+function getEmptyMessage(status: AnalysisGraphStatus, kind: AnalysisMode) {
     const label = getKindLabel(kind);
     if (status === "building") return `The backend is building the ${label}…`;
     if (status === "rendering") return "Graphviz is rendering the graph…";
-    return `Enter C++ code and select Build ${label}`;
+    return `Select Build to view the ${label}`;
 }
 
 function clamp(value: number, minimum: number, maximum: number) {

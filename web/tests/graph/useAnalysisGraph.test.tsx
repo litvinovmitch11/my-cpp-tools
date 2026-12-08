@@ -40,29 +40,31 @@ describe("useAnalysisGraph", () => {
     });
 
     it.each([
-        ["ast", "digraph AST {}"],
-        ["cfg", "digraph CFG {}"],
-        ["cdg", "digraph CDG {}"],
-    ] as const)("builds and renders a %s graph", async (kind, dot) => {
-        const request = deferred<string>();
-        mocks.buildAnalysisGraph.mockReturnValueOnce(request.promise);
-        const { result } = renderHook(() => useAnalysisGraph());
+        ["ast", "ast", "digraph AST {}"],
+        ["cfg", "cdg", "digraph layered {}"],
+    ] as const)(
+        "builds a %s view using the %s analysis",
+        async (kind, analysis, dot) => {
+            const request = deferred<string>();
+            mocks.buildAnalysisGraph.mockReturnValueOnce(request.promise);
+            const { result } = renderHook(() => useAnalysisGraph());
 
-        if (kind !== "ast") {
-            act(() => result.current.selectKind(kind));
-        }
-        act(() => void result.current.build("int main() {}"));
-        expect(result.current.status).toBe("building");
-        expect(mocks.buildAnalysisGraph).toHaveBeenCalledWith(
-            kind,
-            "int main() {}",
-            expect.any(AbortSignal),
-        );
+            if (kind !== "ast") {
+                act(() => result.current.selectKind(kind));
+            }
+            act(() => void result.current.build("int main() {}"));
+            expect(result.current.status).toBe("building");
+            expect(mocks.buildAnalysisGraph).toHaveBeenCalledWith(
+                analysis,
+                "int main() {}",
+                expect.any(AbortSignal),
+            );
 
-        request.resolve(dot);
-        await waitFor(() => expect(result.current.status).toBe("ready"));
-        expect(mocks.render).toHaveBeenCalledWith(dot, kind);
-    });
+            request.resolve(dot);
+            await waitFor(() => expect(result.current.status).toBe("ready"));
+            expect(mocks.render).toHaveBeenCalledWith(dot, analysis);
+        },
+    );
 
     it("exposes structured backend diagnostics", async () => {
         mocks.buildAnalysisGraph.mockRejectedValueOnce(

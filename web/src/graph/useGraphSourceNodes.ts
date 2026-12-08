@@ -26,7 +26,6 @@ export function useGraphSourceNodes(
             const label = group.querySelector("text")?.textContent?.trim();
             if (node.detail && label)
                 setSvgTooltip(group, `${label} (${node.detail})`);
-            if (group.hasAttribute("data-dependency-selectable")) continue;
             group.setAttribute("tabindex", "0");
             group.setAttribute("role", "button");
             group.setAttribute("aria-pressed", "false");
@@ -60,6 +59,5 @@ export function sourceNodeTarget(target: EventTarget | null) {
 function setHighlighted(group: SVGGElement | undefined, active: boolean) {
     if (!group) return;
     group.classList.toggle("source-related", active);
-    if (!group.hasAttribute("data-dependency-selectable"))
-        group.setAttribute("aria-pressed", String(active));
+    group.setAttribute("aria-pressed", String(active));
 }

@@ -138,17 +138,18 @@ post-dominates the throw, so the transition yields no CDG edge. Nodes with
 source ranges inherit them from the CFG.
 
 The browser worker computes the layout using only CFG edges, then routes
-control dependencies at the fixed node positions. The graph pane switches
-among **CFG**, **CDG**, and **Both** in the same sanitized SVG. Selecting a
-CFG branch arrow shows its dependents. Selecting a dependent node shows its
-controllers and highlights its source range when available. The default is
-**Both** with the dependence layer hidden. **Show all dependencies** displays
-the full layer until the user makes a selection or turns the option off.
+control dependencies at the fixed node positions. A CFG build starts with
+only execution edges visible. **Dependencies** shows the control dependence
+layer on the same sanitized SVG. Its menu also offers **Dependencies only**.
+Selecting a CFG branch arrow in the overlay shows its dependents. Selecting
+a dependent node shows its controllers and highlights its source range
+when available. Clearing the selection restores every dependence in the
+current function view.
 
-In **Both**, a dependency that connects the endpoints of its own
+In the overlay, a dependency that connects the endpoints of its own
 controlling CFG branch shares that branch's arrow and label. A shared
 exceptional arrow uses the dependence color and the CFG dash pattern. Its
 tooltip identifies both roles. Dependencies to other nodes use their own
 arrows, and the remaining CFG edges are dimmed while dependencies are visible.
 A focused function without visible dependencies keeps its execution edges at
-full opacity. Switching layers preserves node positions and selection.
+full opacity. Switching layers preserves the function view and node positions.
