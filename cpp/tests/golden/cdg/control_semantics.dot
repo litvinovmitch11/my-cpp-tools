@@ -18,19 +18,17 @@ digraph CDG {
     f0_n3 [label="true", node_detail="CXXBoolLiteralExpr true", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n3", source_range="113:117"];
     f0_n4 [label="throw 1", fillcolor="#4A3B16", id="f0_n4", source_range="120:127"];
     f0_n5 [label="return true", fillcolor="#4A3B16", id="f0_n5", source_range="133:144"];
-    f0_n6 [label="return false", fillcolor="#4A3B16", id="f0_n6", source_range="148:160"];
+    f0_n6 [label="return false", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4", id="f0_n6", source_range="148:160"];
     f0_n4 -> f0_n1 [label="exception", style="dashed", color="#FBBF83", fontcolor="#FBBF83", class="cfg-edge exceptional-flow", id="cfg_f0_e0"];
     f0_n2 -> f0_n3 [label="true", class="cfg-edge", id="cfg_f0_e1"];
     f0_n2 -> f0_n4 [label="false", class="cfg-edge", id="cfg_f0_e2"];
     f0_n5 -> f0_n1 [class="cfg-edge", id="cfg_f0_e3"];
     f0_n3 -> f0_n5 [label="true", class="cfg-edge", id="cfg_f0_e4"];
-    f0_n6 -> f0_n1 [class="cfg-edge", id="cfg_f0_e5"];
-    f0_n3 -> f0_n6 [label="false", class="cfg-edge", id="cfg_f0_e6"];
-    f0_n0 -> f0_n2 [class="cfg-edge", id="cfg_f0_e7"];
+    f0_n6 -> f0_n1 [style="dashed", color="#D4D4D4", class="cfg-edge", id="cfg_f0_e5"];
+    f0_n0 -> f0_n2 [class="cfg-edge", id="cfg_f0_e6"];
     f0_n2 -> f0_n3 [label="true", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e1", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f0_n2 -> f0_n4 [label="false", class="cdg-edge", id="cdg_f0_e1", key="cdg_f0_e1", cfgbranch="cfg_f0_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f0_n3 -> f0_n5 [label="true", class="cdg-edge", id="cdg_f0_e2", key="cdg_f0_e2", cfgbranch="cfg_f0_e4", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f0_n3 -> f0_n6 [label="false", class="cdg-edge", id="cdg_f0_e3", key="cdg_f0_e3", cfgbranch="cfg_f0_e6", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
+    f0_n2 -> f0_n5 [label="true", class="cdg-edge", id="cdg_f0_e1", key="cdg_f0_e1", cfgbranch="cfg_f0_e1", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n2 -> f0_n4 [label="false", class="cdg-edge", id="cdg_f0_e2", key="cdg_f0_e2", cfgbranch="cfg_f0_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
   }
   subgraph cluster_1 {
     id="cluster_1";
@@ -522,15 +520,12 @@ digraph CDG {
     f21_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f21_n1"];
     f21_n2 [label="Flag = false", node_detail="BinaryOperator =", fillcolor="#1E3A5F", id="f21_n2", source_range="2315:2327"];
     f21_n3 [label="1 < 0", node_detail="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f21_n3", source_range="2329:2334"];
-    f21_n4 [label="return 1", fillcolor="#4A3B16", id="f21_n4", source_range="2307:2343"];
+    f21_n4 [label="return 1", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4", id="f21_n4", source_range="2307:2343"];
     f21_n5 [label="return 2", fillcolor="#4A3B16", id="f21_n5", source_range="2307:2343"];
     f21_n2 -> f21_n3 [class="cfg-edge", id="cfg_f21_e0"];
-    f21_n4 -> f21_n1 [class="cfg-edge", id="cfg_f21_e1"];
+    f21_n4 -> f21_n1 [style="dashed", color="#D4D4D4", class="cfg-edge", id="cfg_f21_e1"];
     f21_n5 -> f21_n1 [class="cfg-edge", id="cfg_f21_e2"];
-    f21_n3 -> f21_n4 [label="true", class="cfg-edge", id="cfg_f21_e3"];
-    f21_n3 -> f21_n5 [label="false", class="cfg-edge", id="cfg_f21_e4"];
-    f21_n0 -> f21_n2 [class="cfg-edge", id="cfg_f21_e5"];
-    f21_n3 -> f21_n4 [label="true", class="cdg-edge", id="cdg_f21_e0", key="cdg_f21_e0", cfgbranch="cfg_f21_e3", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f21_n3 -> f21_n5 [label="false", class="cdg-edge", id="cdg_f21_e1", key="cdg_f21_e1", cfgbranch="cfg_f21_e4", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
+    f21_n3 -> f21_n5 [label="false", class="cfg-edge", id="cfg_f21_e3"];
+    f21_n0 -> f21_n2 [class="cfg-edge", id="cfg_f21_e4"];
   }
 }

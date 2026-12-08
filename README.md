@@ -5,9 +5,8 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 `my-cpp-tools` turns C++ source code into interactive program-analysis graphs.
-The local product provides complete AST, CFG, and CDG browser pipelines: edit C++,
-select an analysis, run the Clang-backed project tools through the local Go API,
-and inspect the result as an interactive graph.
+Build an AST or CFG from the C++ editor through the local Go API. The CFG view
+also shows control dependencies as a CDG layer.
 
 > [!WARNING]
 > The backend is local-only and must not be exposed to untrusted
@@ -19,16 +18,11 @@ and inspect the result as an interactive graph.
 ## Architecture
 
 ```text
-React editor + AST/CFG/CDG selector
-              │
-              ├── POST /api/v1/ast ── AstPrinter ── AST DOT ──┐
-              ├── POST /api/v1/cfg ── CfgPrinter ── CFG DOT ──┤
-              └── POST /api/v1/cdg ── CdgPrinter ── CDG DOT ──┤
-                                                              ▼
-                                                      Graphviz Web Worker
-                                                              │ sanitized SVG
-                                                              ▼
-                                                   interactive graph view
+Browser build     Local Go API          Native tool   DOT response
+AST            -> POST /api/v1/ast   -> AstPrinter -> AST
+CFG            -> POST /api/v1/cdg   -> CdgPrinter -> CFG and CDG
+
+DOT -> Graphviz Web Worker -> sanitized SVG -> interactive graph view
 ```
 
 The monorepo has three components:
@@ -38,10 +32,10 @@ The monorepo has three components:
 - `backend/` contains the Go API, validation, process limits, and error mapping.
 - `web/` contains the React/TypeScript editor and Graphviz visualization.
 
-The browser exposes AST, CFG, and CDG. `CfgPrinter` builds CFG manually from the
-project-owned AST. `CdgPrinter` derives strong control dependence manually from
-that CFG through the project-owned post-dominator relation. The project does not use
-`clang::CFG`, LLVM analysis passes, or third-party CFG/CDG builders.
+The HTTP API also provides `POST /api/v1/cfg` for clients that only need a CFG.
+`CfgPrinter` builds CFG manually from the project-owned AST. `CdgPrinter`
+derives strong control dependence from that CFG through the project-owned
+post-dominator relation.
 
 See [AST graph model and coverage](docs/ast-model.md) for the exact function
 selection rules, node and edge categories, tested constructs, and known gaps.
@@ -207,7 +201,8 @@ git diff -- cpp/tests/golden/cdg
 For the complete monorepo, `make bootstrap` configures CMake and installs
 Go, web, and Playwright dependencies. `make check` runs the component quality
 checks and repository hygiene. `make e2e` runs the native API integration
-tests and the Playwright browser-to-native checks.
+tests and the Playwright browser-to-native checks. It sets `AST_PRINTER_PATH`,
+`CFG_PRINTER_PATH`, and `CDG_PRINTER_PATH` for the Go integration tests.
 
 ## API
 
@@ -254,6 +249,11 @@ timeout and two concurrent native analyses. It exposes compiler diagnostics
 only when a native tool explicitly reports invalid source. Internal analysis
 failures use a generic error. `GET /healthz` is the local health endpoint.
 
+Browser CFG builds compute both edge sets before rendering. Large functions may
+reach the native timeout or DOT size limit even with dependencies hidden.
+The browser displays the corresponding API error. To generate only a CFG,
+use `CfgPrinter` directly or call `POST /api/v1/cfg`.
+
 ## Developer commands
 
 | Command          | Purpose                                                                  |
@@ -295,7 +295,7 @@ a timeout, and bounded concurrency. These controls reduce accidental resource
 use but are not a security sandbox. Do not run the service outside a trusted
 local development environment.
 
-## Alpha 2 limits
+## Local analysis limits
 
 - The web editor and API submit one C++20 translation unit at a time.
   The request carries only source text. Project headers and additional compiler
@@ -346,7 +346,7 @@ shadowed.
 | Structured bindings | **Supported** — decomposition declaration with ordered binding metadata | **Supported** — named and typed component bindings; tuple dispatch is abstracted | **Supported natively** — derived from the documented CFG representation |
 | Other traversed declarations: enums, aliases, using declarations, access declarations and static assertions | **Shadowed** — `OtherDeclaration` with concrete Clang kind | **Shadowed** — atomic or descriptive operation | **Supported natively** — derived from the documented CFG representation |
 | Compound statements and declaration statements | **Supported** — `CompoundStatement`, `DeclarationStatement` | **Supported** — ordered child sequence | **Supported natively** — derived from the documented CFG representation |
-| Runtime `if` | **Supported** — `IfStatement` with semantic edge roles | **Supported** — true and false branches | **Supported natively** — derived from the documented CFG representation |
+| Runtime `if` | **Supported** — `IfStatement` with semantic edge roles | **Supported** — branches for the possible Boolean outcomes | **Supported natively** — derived from the documented CFG representation |
 | `if constexpr` | **Supported** — `ConstexprIfStatement` with selection metadata | **Supported** — selected branch or both dependent branches | **Supported natively** — derived from the documented CFG representation |
 | `switch` | **Supported** — `SwitchStatement` | **Supported** — case, default and fallthrough flow | **Supported natively** — derived from the documented CFG representation |
 | `case`, GNU case range and `default` | **Supported** — `CaseStatement`, `DefaultStatement` | **Supported** — labeled branch targets | **Supported natively** — derived from the documented CFG representation |

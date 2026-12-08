@@ -37,15 +37,14 @@ static bool isKnownNothrow(const clang::FunctionDecl &Callee) {
          Spec != clang::EST_Unparsed && Type->isNothrow();
 }
 
-static std::optional<bool>
-knownConditionalOutcome(const clang::ConditionalOperator &Conditional,
-                        const clang::ASTContext &Context) {
-  const auto &Condition = *Conditional.getCond();
-  if (Condition.isValueDependent() || Condition.isTypeDependent() ||
-      Condition.HasSideEffects(Context))
+static std::optional<bool> knownBooleanValue(const clang::Expr &Expression,
+                                             const clang::ASTContext &Context) {
+  if (!Expression.getType()->isBooleanType() || !Expression.isPRValue() ||
+      Expression.isValueDependent() || Expression.isTypeDependent() ||
+      Expression.HasSideEffects(Context))
     return std::nullopt;
   clang::Expr::EvalResult Result;
-  if (Condition.EvaluateAsInt(Result, Context) && !Result.HasSideEffects &&
+  if (Expression.EvaluateAsInt(Result, Context) && !Result.HasSideEffects &&
       !Result.HasUndefinedBehavior)
     return Result.Val.getInt().getBoolValue();
   return std::nullopt;
@@ -405,6 +404,7 @@ ast::AstNode ClangAstMapper::makeNode(const clang::Stmt &Statement) const {
   if (const auto *Expression = llvm::dyn_cast<clang::Expr>(&Statement)) {
     Metadata.TypeName =
         Expression->getType().getAsString(graphTypePrintingPolicy(Context));
+    Metadata.KnownBooleanValue = knownBooleanValue(*Expression, Context);
     mapExpressionForm(*Expression, Context, Metadata);
   }
 
@@ -531,10 +531,6 @@ ast::AstNode ClangAstMapper::makeNode(const clang::Stmt &Statement) const {
   }
 
   const auto *Opaque = llvm::dyn_cast<clang::OpaqueValueExpr>(&Statement);
-  if (const auto *Conditional =
-          llvm::dyn_cast<clang::ConditionalOperator>(&Statement))
-    Metadata.KnownConditionalOutcome =
-        knownConditionalOutcome(*Conditional, Context);
   if (const auto *Conditional =
           llvm::dyn_cast<clang::BinaryConditionalOperator>(&Statement))
     Opaque = Conditional->getOpaqueValue();

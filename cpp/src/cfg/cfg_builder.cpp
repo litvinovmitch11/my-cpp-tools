@@ -265,10 +265,16 @@ private:
 
   [[nodiscard]] CfgValueId newValue() { return CfgValueId{ValueCount++}; }
 
-  [[nodiscard]] static ConditionFragment test(CfgNodeId Node) {
-    return {Node,
-            {{Node, CfgEdgeKind::TrueBranch, {}}},
-            {{Node, CfgEdgeKind::FalseBranch, {}}}};
+  [[nodiscard]] static ConditionFragment test(CfgNodeId Node,
+                                              std::optional<bool> KnownValue) {
+    ConditionFragment Result{Node, {}, {}};
+    if (KnownValue.value_or(true))
+      Result.TrueExits.emplace_back(Node, CfgEdgeKind::TrueBranch,
+                                    std::nullopt);
+    if (!KnownValue.value_or(false))
+      Result.FalseExits.emplace_back(Node, CfgEdgeKind::FalseBranch,
+                                     std::nullopt);
+    return Result;
   }
 
   [[nodiscard]] std::vector<ast::AstNodeId>
@@ -688,8 +694,7 @@ private:
       return buildReturnedExpression(Return, *Selected, std::move(Conversions));
 
     const auto Prefix = buildConditionalPrefix(Conditional);
-    const auto Selector =
-        buildConditionalSelector(Conditional, Operands.Selector);
+    const auto Selector = buildCondition(Operands.Selector);
     const auto Then =
         buildReturnedExpression(Return, Operands.Then, Conversions);
     const auto Else =
@@ -1125,8 +1130,9 @@ private:
                                               : addExpressionCondition(Node);
     if (Prefix)
       connect(Prefix->Exits, Condition);
-    auto Result =
-        DoesNotReturn ? ConditionFragment{Condition, {}, {}} : test(Condition);
+    auto Result = DoesNotReturn
+                      ? ConditionFragment{Condition, {}, {}}
+                      : test(Condition, Payload.Metadata.KnownBooleanValue);
     if (Prefix)
       Result.Entry = Prefix->Entry;
     return Result;
@@ -1235,16 +1241,6 @@ private:
     return std::nullopt;
   }
 
-  [[nodiscard]] ConditionFragment
-  buildConditionalSelector(ast::AstNodeId Node, ast::AstNodeId Selector) {
-    const auto Known = Ast.node(Node).Payload.Metadata.KnownConditionalOutcome;
-    if (!Known)
-      return buildCondition(Selector);
-    auto Result = test(addExpressionCondition(Selector));
-    (*Known ? Result.FalseExits : Result.TrueExits).clear();
-    return Result;
-  }
-
   [[nodiscard]] ConditionFragment buildCondition(ast::AstNodeId Node) {
     const ast::AstNode &Payload = Ast.node(Node).Payload;
 
@@ -1257,13 +1253,13 @@ private:
       const auto Value = buildExpression(Node);
       const auto Condition = addExpressionCondition(Node);
       connect(Value.Exits, Condition);
-      auto Result = test(Condition);
+      auto Result = test(Condition, Payload.Metadata.KnownBooleanValue);
       Result.Entry = Value.Entry;
       return Result;
     }
     if (Payload.Metadata.ChildrenAreUnevaluated) {
       const CfgNodeId Condition = addExpressionCondition(Node);
-      return test(Condition);
+      return test(Condition, Payload.Metadata.KnownBooleanValue);
     }
     if (Payload.Metadata.IsTransparent)
       return buildCondition(transparentExpressionChild(Node));
@@ -1329,7 +1325,7 @@ private:
       if (const auto Selected = selectedCompileTimeArm(Node, Operands))
         return buildCondition(*Selected);
       const auto Prefix = buildConditionalPrefix(Node);
-      auto Selector = buildConditionalSelector(Node, Operands.Selector);
+      auto Selector = buildCondition(Operands.Selector);
       ConditionFragment TrueFlow = buildCondition(Operands.Then);
       ConditionFragment FalseFlow = buildCondition(Operands.Else);
       connect(Selector.TrueExits, TrueFlow.Entry);
@@ -1709,7 +1705,7 @@ private:
       return buildConditionalArm(*Selected, Result);
 
     const auto Prefix = buildConditionalPrefix(Node);
-    const auto Selector = buildConditionalSelector(Node, Operands.Selector);
+    const auto Selector = buildCondition(Operands.Selector);
     if (!Result && !Ast.node(Node).Payload.Metadata.HasVoidType)
       Result = newValue();
     auto Then = buildConditionalArm(Operands.Then, Result);

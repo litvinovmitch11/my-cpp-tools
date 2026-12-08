@@ -17,15 +17,14 @@ digraph CFG {
     f0_n3 [label="true", node_detail="CXXBoolLiteralExpr true", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n3", source_range="113:117"];
     f0_n4 [label="throw 1", fillcolor="#4A3B16", id="f0_n4", source_range="120:127"];
     f0_n5 [label="return true", fillcolor="#4A3B16", id="f0_n5", source_range="133:144"];
-    f0_n6 [label="return false", fillcolor="#4A3B16", id="f0_n6", source_range="148:160"];
+    f0_n6 [label="return false", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4", id="f0_n6", source_range="148:160"];
     f0_n4 -> f0_n1 [label="exception", style="dashed", color="#FBBF83", fontcolor="#FBBF83", id="cfg_f0_e0"];
     f0_n2 -> f0_n3 [label="true", id="cfg_f0_e1"];
     f0_n2 -> f0_n4 [label="false", id="cfg_f0_e2"];
     f0_n5 -> f0_n1 [id="cfg_f0_e3"];
     f0_n3 -> f0_n5 [label="true", id="cfg_f0_e4"];
-    f0_n6 -> f0_n1 [id="cfg_f0_e5"];
-    f0_n3 -> f0_n6 [label="false", id="cfg_f0_e6"];
-    f0_n0 -> f0_n2 [id="cfg_f0_e7"];
+    f0_n6 -> f0_n1 [style="dashed", color="#D4D4D4", id="cfg_f0_e5"];
+    f0_n0 -> f0_n2 [id="cfg_f0_e6"];
   }
   subgraph cluster_1 {
     id="cluster_1";
@@ -454,13 +453,12 @@ digraph CFG {
     f21_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f21_n1"];
     f21_n2 [label="Flag = false", node_detail="BinaryOperator =", fillcolor="#1E3A5F", id="f21_n2", source_range="2315:2327"];
     f21_n3 [label="1 < 0", node_detail="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f21_n3", source_range="2329:2334"];
-    f21_n4 [label="return 1", fillcolor="#4A3B16", id="f21_n4", source_range="2307:2343"];
+    f21_n4 [label="return 1", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4", id="f21_n4", source_range="2307:2343"];
     f21_n5 [label="return 2", fillcolor="#4A3B16", id="f21_n5", source_range="2307:2343"];
     f21_n2 -> f21_n3 [id="cfg_f21_e0"];
-    f21_n4 -> f21_n1 [id="cfg_f21_e1"];
+    f21_n4 -> f21_n1 [style="dashed", color="#D4D4D4", id="cfg_f21_e1"];
     f21_n5 -> f21_n1 [id="cfg_f21_e2"];
-    f21_n3 -> f21_n4 [label="true", id="cfg_f21_e3"];
-    f21_n3 -> f21_n5 [label="false", id="cfg_f21_e4"];
-    f21_n0 -> f21_n2 [id="cfg_f21_e5"];
+    f21_n3 -> f21_n5 [label="false", id="cfg_f21_e3"];
+    f21_n0 -> f21_n2 [id="cfg_f21_e4"];
   }
 }

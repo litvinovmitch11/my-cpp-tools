@@ -184,6 +184,8 @@ Nodes can carry:
 - caught type and whether a handler is catch-all;
 - selected or dependent state for `if constexpr` and
   `__builtin_choose_expr`;
+- the known value of a Boolean expression when Clang can fold it without
+  side effects or undefined behavior;
 - whether an inline assembly statement is `asm goto`;
 - whether a wrapper expression is control-flow transparent;
 - whether an operation is conservatively considered potentially throwing;
