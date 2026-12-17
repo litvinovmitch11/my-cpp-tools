@@ -19,7 +19,6 @@ struct DotPalette {
   std::string SecondaryNodeColor;
   std::string AccentNodeColor;
   std::string DependenceEdgeColor;
-  std::string ExceptionalDependenceEdgeColor;
   std::string ExceptionalFlowEdgeColor = "#FBBF83";
 };
 

@@ -1,6 +1,7 @@
 #include "mycpptools/cfg/cfg_builder.hpp"
 
 #include "cfg_expression.hpp"
+#include "cfg_structure_builder.hpp"
 #include "compact_cfg.hpp"
 
 #include <algorithm>
@@ -48,6 +49,19 @@ struct ConditionFragment {
   CfgNodeId Entry;
   std::vector<FragmentExit> TrueExits;
   std::vector<FragmentExit> FalseExits;
+  std::optional<CfgNodeId> Decision = {};
+  bool CanBeTrue = false;
+  bool CanBeFalse = false;
+
+  [[nodiscard]] bool hasChoice() const noexcept {
+    return Decision && CanBeTrue && CanBeFalse;
+  }
+
+  void enterThrough(const FlowFragment &Prefix) {
+    Entry = Prefix.Entry;
+    CanBeTrue = CanBeTrue && !Prefix.Exits.empty();
+    CanBeFalse = CanBeFalse && !Prefix.Exits.empty();
+  }
 };
 
 struct ConditionalOperands {
@@ -61,6 +75,13 @@ struct SwitchTarget {
   CfgEdgeKind Kind;
   ast::AstNodeId Origin;
   std::string Label;
+  std::optional<CfgBranchId> Branch;
+};
+
+struct SwitchScope {
+  CfgNodeId Decision;
+  bool HasCases;
+  std::vector<SwitchTarget> Targets = {};
 };
 
 struct PendingLabelBranch {
@@ -73,10 +94,12 @@ struct PendingLabelBranch {
 struct ExceptionHandler {
   CfgNodeId Entry;
   ast::AstNodeId Origin;
+  CfgBranchId Branch;
 };
 
 struct ExceptionScope {
   ast::AstNodeId Origin;
+  std::optional<CfgBranchId> Owner;
   std::vector<ExceptionHandler> Handlers = {};
   std::optional<CfgNodeId> Dispatch = {};
   bool HasCatchAll = false;
@@ -144,7 +167,8 @@ public:
         Names[Target->second.value()].push_back(Name);
     }
     return compactCfg(FunctionGraph.function(), Graph, Exit, Transparent, Names,
-                      std::move(Parameters));
+                      std::move(Parameters),
+                      std::move(Structure).finish(Graph));
   }
 
 private:
@@ -181,9 +205,14 @@ private:
                                      std::move(Message)}};
   }
 
+  [[nodiscard]] CfgNodeId addNode(CfgNode Payload) {
+    Structure.recordNode();
+    return Graph.addNode(std::move(Payload));
+  }
+
   [[nodiscard]] CfgNodeId addSyntheticNode(CfgNodeKind Kind,
                                            std::string Label) {
-    return Graph.addNode(CfgNode{Kind, {}, CfgNodeDisplay{std::move(Label)}});
+    return addNode(CfgNode{Kind, {}, CfgNodeDisplay{std::move(Label)}});
   }
 
   [[nodiscard]] CfgNodeId
@@ -205,7 +234,7 @@ private:
     Metadata.AstOrigin = Origin;
     Metadata.Transfer = Transfer;
     Metadata.Source = AstNode.Metadata.Source;
-    const CfgNodeId Result = Graph.addNode(CfgNode{
+    const CfgNodeId Result = addNode(CfgNode{
         Kind, std::move(Metadata), std::move(Display), std::move(Action)});
     if (ModelExceptionalFlow && AstNode.Metadata.MayThrow &&
         (Kind == CfgNodeKind::Operation || Kind == CfgNodeKind::Condition))
@@ -243,20 +272,50 @@ private:
     return Result;
   }
 
-  void addEdge(CfgNodeId Source, CfgNodeId Target, CfgEdgeKind Kind,
-               std::optional<ast::AstNodeId> Origin = std::nullopt,
-               std::optional<std::string> Label = std::nullopt,
-               std::vector<CfgJump> Jumps = {}) {
-    (void)Graph.addEdge(
+  CfgEdgeId addEdge(CfgNodeId Source, CfgNodeId Target, CfgEdgeKind Kind,
+                    std::optional<ast::AstNodeId> Origin = std::nullopt,
+                    std::optional<std::string> Label = std::nullopt,
+                    std::vector<CfgJump> Jumps = {}) {
+    return Graph.addEdge(
         Source, Target,
         CfgEdge{Kind, Origin, std::move(Label), std::move(Jumps)});
   }
 
-  void connect(const std::vector<FragmentExit> &Exits, CfgNodeId Target) {
-    for (const FragmentExit &Edge : Exits)
-      (void)Graph.addEdge(
+  void connect(const std::vector<FragmentExit> &Exits, CfgNodeId Target,
+               std::optional<CfgBranchId> Branch = {}) {
+    for (const FragmentExit &Edge : Exits) {
+      const auto Id = Graph.addEdge(
           Edge.Source, Target,
           CfgEdge{Edge.Kind, Edge.AstOrigin, {}, {}, Edge.Writes});
+      if (Branch && Exits.size() == 1)
+        Structure.recordEdge(*Branch, Graph.edge(Id));
+    }
+  }
+
+  template <typename Build>
+  auto inBranch(std::optional<CfgBranchId> Branch, Build Lower) {
+    const auto Context = Structure.enter(Branch ? Branch : Structure.owner());
+    return Lower();
+  }
+
+  [[nodiscard]] std::optional<CfgBranchId>
+  branch(const ConditionFragment &Condition, CfgEdgeKind Outcome) {
+    if (!Condition.hasChoice())
+      return {};
+    return Structure.addBranch(*Condition.Decision, Outcome);
+  }
+
+  [[nodiscard]] FlowFragment buildBody(std::optional<ast::AstNodeId> Body,
+                                       std::optional<CfgBranchId> Branch = {}) {
+    return inBranch(
+        Branch, [&] { return Body ? buildNode(*Body) : makeEmptyAnchor(); });
+  }
+
+  void recordLoop(const ConditionFragment &Condition, CfgNodeId BodyEntry,
+                  std::size_t BodyBegin) {
+    if (Condition.Decision && Condition.CanBeTrue)
+      Structure.recordLoop(*Condition.Decision, Condition.Entry, BodyEntry,
+                           BodyBegin, Graph.nodeCount());
   }
 
   [[nodiscard]] CfgExpression expression(ast::AstNodeId Node) const {
@@ -267,11 +326,16 @@ private:
 
   [[nodiscard]] static ConditionFragment test(CfgNodeId Node,
                                               std::optional<bool> KnownValue) {
-    ConditionFragment Result{Node, {}, {}};
-    if (KnownValue.value_or(true))
+    ConditionFragment Result{Node,
+                             {},
+                             {},
+                             Node,
+                             KnownValue.value_or(true),
+                             !KnownValue.value_or(false)};
+    if (Result.CanBeTrue)
       Result.TrueExits.emplace_back(Node, CfgEdgeKind::TrueBranch,
                                     std::nullopt);
-    if (!KnownValue.value_or(false))
+    if (Result.CanBeFalse)
       Result.FalseExits.emplace_back(Node, CfgEdgeKind::FalseBranch,
                                      std::nullopt);
     return Result;
@@ -384,19 +448,26 @@ private:
     return Lambda;
   }
 
+  template <typename Build>
   [[nodiscard]] FlowFragment
-  buildSequence(const std::vector<ast::AstNodeId> &Nodes) {
+  buildSequence(const std::vector<ast::AstNodeId> &Nodes, Build Lower) {
     if (Nodes.empty())
       return makeEmptyAnchor();
 
-    FlowFragment Result = buildNode(Nodes.front());
+    FlowFragment Result = Lower(Nodes.front());
     for (std::size_t Index = 1; Index < Nodes.size(); ++Index) {
-      FlowFragment Next = buildNode(Nodes[Index]);
+      FlowFragment Next = Lower(Nodes[Index]);
       connect(Result.Exits, Next.Entry);
       Result.Exits = std::move(Next.Exits);
       Result.Value = Next.Value;
     }
     return Result;
+  }
+
+  [[nodiscard]] FlowFragment
+  buildSequence(const std::vector<ast::AstNodeId> &Nodes) {
+    return buildSequence(
+        Nodes, [this](ast::AstNodeId Node) { return buildNode(Node); });
   }
 
   [[nodiscard]] FlowFragment buildNode(ast::AstNodeId Node) {
@@ -695,12 +766,17 @@ private:
 
     const auto Prefix = buildConditionalPrefix(Conditional);
     const auto Selector = buildCondition(Operands.Selector);
-    const auto Then =
-        buildReturnedExpression(Return, Operands.Then, Conversions);
-    const auto Else =
-        buildReturnedExpression(Return, Operands.Else, std::move(Conversions));
-    connect(Selector.TrueExits, Then);
-    connect(Selector.FalseExits, Else);
+    const auto TrueBranch = branch(Selector, CfgEdgeKind::TrueBranch);
+    const auto FalseBranch = branch(Selector, CfgEdgeKind::FalseBranch);
+    const auto Then = inBranch(TrueBranch, [&] {
+      return buildReturnedExpression(Return, Operands.Then, Conversions);
+    });
+    const auto Else = inBranch(FalseBranch, [&] {
+      return buildReturnedExpression(Return, Operands.Else,
+                                     std::move(Conversions));
+    });
+    connect(Selector.TrueExits, Then, TrueBranch);
+    connect(Selector.FalseExits, Else, FalseBranch);
     if (Prefix)
       connect(Prefix->Exits, Selector.Entry);
     return Prefix ? Prefix->Entry : Selector.Entry;
@@ -790,7 +866,9 @@ private:
     return FlowFragment{Target.Entry, {}};
   }
 
-  [[nodiscard]] FlowFragment buildLabel(ast::AstNodeId Node) {
+  [[nodiscard]] FlowFragment
+  buildLabel(ast::AstNodeId Node,
+             std::optional<CfgBranchId> *Active = nullptr) {
     const std::optional<std::string> &Name =
         Ast.node(Node).Payload.Metadata.Name;
     if (!Name)
@@ -805,14 +883,17 @@ private:
         child(Node, ast::AstEdgeRole::LabelBody);
     if (!Body)
       return FlowFragment{Anchor, {{Anchor}}};
-    FlowFragment BodyFlow = buildNode(*Body);
+    FlowFragment BodyFlow =
+        Active ? buildSwitchItem(*Body, *Active) : buildNode(*Body);
     addEdge(Anchor, BodyFlow.Entry, CfgEdgeKind::Flow);
     return FlowFragment{Anchor, std::move(BodyFlow.Exits)};
   }
 
   [[nodiscard]] CfgNodeId terminationTarget() {
-    if (!Terminate)
+    if (!Terminate) {
+      const auto Context = Structure.enter({});
       Terminate = addSyntheticNode(CfgNodeKind::NoReturn, "std::terminate");
+    }
     return *Terminate;
   }
 
@@ -833,12 +914,16 @@ private:
     auto &Scope = ExceptionScopes[Depth - 1];
     if (Scope.Dispatch)
       return *Scope.Dispatch;
+    const auto Context = Structure.enter(Scope.Owner);
     const auto Dispatch = addAstNode(CfgNodeKind::Condition, Scope.Origin,
                                      "exception dispatch", std::nullopt, false);
     Scope.Dispatch = Dispatch;
-    for (const auto &Handler : Scope.Handlers)
-      addEdge(Dispatch, Handler.Entry, CfgEdgeKind::ExceptionBranch,
-              Handler.Origin, catchLabel(Handler.Origin));
+    for (const auto &Handler : Scope.Handlers) {
+      const auto Edge =
+          addEdge(Dispatch, Handler.Entry, CfgEdgeKind::ExceptionBranch,
+                  Handler.Origin, catchLabel(Handler.Origin));
+      Structure.bindHandlerBranch(Handler.Branch, Graph.edge(Edge));
+    }
     if (!Scope.HasCatchAll)
       addEdge(Dispatch, exceptionTarget(Depth - 1),
               CfgEdgeKind::ExceptionBranch, Scope.Origin, "uncaught");
@@ -911,11 +996,13 @@ private:
       fail(CfgBuildErrorCode::InvalidAst, Node,
            "try statement is missing its body or handlers");
 
-    ExceptionScope Scope{Node};
+    ExceptionScope Scope{Node, Structure.owner()};
     Scope.Handlers.reserve(Handlers.size());
     std::vector<FlowFragment> HandlerFlows;
     HandlerFlows.reserve(Handlers.size());
     for (const ast::AstNodeId Handler : Handlers) {
+      const auto Branch = Structure.addHandlerBranch();
+      const auto Context = Structure.enter(Branch);
       HandlerFlows.push_back(buildCatch(Handler));
       const ast::AstNodeMetadata &Metadata = Ast.node(Handler).Payload.Metadata;
       if (HandlerCompletionRethrows && !HandlerFlows.back().Exits.empty()) {
@@ -928,7 +1015,7 @@ private:
         HandlerFlows.back().Exits.clear();
       }
       Scope.HasCatchAll = Scope.HasCatchAll || Metadata.IsCatchAll;
-      Scope.Handlers.push_back({HandlerFlows.back().Entry, Handler});
+      Scope.Handlers.push_back({HandlerFlows.back().Entry, Handler, Branch});
     }
 
     ExceptionScopes.push_back(std::move(Scope));
@@ -1078,13 +1165,15 @@ private:
     }
 
     ConditionFragment Condition = buildParentCondition(Node);
-    FlowFragment ThenFlow = Then ? buildNode(*Then) : makeEmptyAnchor();
-    connect(Condition.TrueExits, ThenFlow.Entry);
+    const auto TrueBranch = branch(Condition, CfgEdgeKind::TrueBranch);
+    FlowFragment ThenFlow = buildBody(Then, TrueBranch);
+    connect(Condition.TrueExits, ThenFlow.Entry, TrueBranch);
 
     std::vector<FragmentExit> Exits = std::move(ThenFlow.Exits);
     if (Else) {
-      FlowFragment ElseFlow = buildNode(*Else);
-      connect(Condition.FalseExits, ElseFlow.Entry);
+      const auto FalseBranch = branch(Condition, CfgEdgeKind::FalseBranch);
+      FlowFragment ElseFlow = buildBody(Else, FalseBranch);
+      connect(Condition.FalseExits, ElseFlow.Entry, FalseBranch);
       Exits.insert(Exits.end(), ElseFlow.Exits.begin(), ElseFlow.Exits.end());
     } else {
       Exits.insert(Exits.end(), Condition.FalseExits.begin(),
@@ -1114,7 +1203,7 @@ private:
                                        Conditions.end() - 1);
     FlowFragment PrefixFlow = buildSequence(Prefix);
     connect(PrefixFlow.Exits, Result.Entry);
-    Result.Entry = PrefixFlow.Entry;
+    Result.enterThrough(PrefixFlow);
     return Result;
   }
 
@@ -1134,7 +1223,7 @@ private:
                       ? ConditionFragment{Condition, {}, {}}
                       : test(Condition, Payload.Metadata.KnownBooleanValue);
     if (Prefix)
-      Result.Entry = Prefix->Entry;
+      Result.enterThrough(*Prefix);
     return Result;
   }
 
@@ -1241,6 +1330,72 @@ private:
     return std::nullopt;
   }
 
+  [[nodiscard]] ConditionFragment buildShortCircuit(ast::AstNodeId Node,
+                                                    bool IsAnd) {
+    const auto Left = child(Node, ast::AstEdgeRole::LeftOperand);
+    const auto Right = child(Node, ast::AstEdgeRole::RightOperand);
+    if (!Left || !Right)
+      fail(CfgBuildErrorCode::InvalidAst, Node,
+           "short-circuit expression is missing an operand");
+
+    auto LeftFlow = buildCondition(*Left);
+    const auto Outcome =
+        IsAnd ? CfgEdgeKind::TrueBranch : CfgEdgeKind::FalseBranch;
+    const auto Branch = branch(LeftFlow, Outcome);
+    auto RightFlow = inBranch(Branch, [&] { return buildCondition(*Right); });
+    auto &ContinueExits = IsAnd ? LeftFlow.TrueExits : LeftFlow.FalseExits;
+    auto &SkipExits = IsAnd ? LeftFlow.FalseExits : LeftFlow.TrueExits;
+    auto &CanContinue = IsAnd ? LeftFlow.CanBeTrue : LeftFlow.CanBeFalse;
+    auto &CanSkip = IsAnd ? LeftFlow.CanBeFalse : LeftFlow.CanBeTrue;
+    const auto &RightSkip = IsAnd ? RightFlow.FalseExits : RightFlow.TrueExits;
+    connect(ContinueExits, RightFlow.Entry, Branch);
+    ContinueExits = IsAnd ? std::move(RightFlow.TrueExits)
+                          : std::move(RightFlow.FalseExits);
+    SkipExits.insert(SkipExits.end(), RightSkip.begin(), RightSkip.end());
+    if (CanContinue && !CanSkip)
+      LeftFlow.Decision = RightFlow.Decision;
+    CanSkip = CanSkip || (CanContinue &&
+                          (IsAnd ? RightFlow.CanBeFalse : RightFlow.CanBeTrue));
+    CanContinue =
+        CanContinue && (IsAnd ? RightFlow.CanBeTrue : RightFlow.CanBeFalse);
+    return LeftFlow;
+  }
+
+  [[nodiscard]] ConditionFragment buildConditionalTest(ast::AstNodeId Node) {
+    const auto Operands = conditionalOperands(Node);
+    if (const auto Selected = selectedCompileTimeArm(Node, Operands))
+      return buildCondition(*Selected);
+
+    const auto Prefix = buildConditionalPrefix(Node);
+    const auto Selector = buildCondition(Operands.Selector);
+    const auto TrueBranch = branch(Selector, CfgEdgeKind::TrueBranch);
+    const auto FalseBranch = branch(Selector, CfgEdgeKind::FalseBranch);
+    auto Then =
+        inBranch(TrueBranch, [&] { return buildCondition(Operands.Then); });
+    const auto Else =
+        inBranch(FalseBranch, [&] { return buildCondition(Operands.Else); });
+    connect(Selector.TrueExits, Then.Entry, TrueBranch);
+    connect(Selector.FalseExits, Else.Entry, FalseBranch);
+    Then.TrueExits.insert(Then.TrueExits.end(), Else.TrueExits.begin(),
+                          Else.TrueExits.end());
+    Then.FalseExits.insert(Then.FalseExits.end(), Else.FalseExits.begin(),
+                           Else.FalseExits.end());
+    Then.Entry = Selector.Entry;
+    if (Selector.hasChoice())
+      Then.Decision = Selector.Decision;
+    else if (Selector.CanBeFalse)
+      Then.Decision = Else.Decision;
+    Then.CanBeTrue = (Selector.CanBeTrue && Then.CanBeTrue) ||
+                     (Selector.CanBeFalse && Else.CanBeTrue);
+    Then.CanBeFalse = (Selector.CanBeTrue && Then.CanBeFalse) ||
+                      (Selector.CanBeFalse && Else.CanBeFalse);
+    if (Prefix) {
+      connect(Prefix->Exits, Then.Entry);
+      Then.enterThrough(*Prefix);
+    }
+    return Then;
+  }
+
   [[nodiscard]] ConditionFragment buildCondition(ast::AstNodeId Node) {
     const ast::AstNode &Payload = Ast.node(Node).Payload;
 
@@ -1254,7 +1409,7 @@ private:
       const auto Condition = addExpressionCondition(Node);
       connect(Value.Exits, Condition);
       auto Result = test(Condition, Payload.Metadata.KnownBooleanValue);
-      Result.Entry = Value.Entry;
+      Result.enterThrough(Value);
       return Result;
     }
     if (Payload.Metadata.ChildrenAreUnevaluated) {
@@ -1267,31 +1422,8 @@ private:
     if (Payload.Kind == ast::AstNodeKind::BinaryExpression &&
         Payload.Metadata.Operator) {
       const std::string &Operator = *Payload.Metadata.Operator;
-      if (Operator == "&&" || Operator == "||") {
-        const std::optional<ast::AstNodeId> Left =
-            child(Node, ast::AstEdgeRole::LeftOperand);
-        const std::optional<ast::AstNodeId> Right =
-            child(Node, ast::AstEdgeRole::RightOperand);
-        if (!Left || !Right)
-          fail(CfgBuildErrorCode::InvalidAst, Node,
-               "short-circuit expression is missing an operand");
-        ConditionFragment LeftFlow = buildCondition(*Left);
-        ConditionFragment RightFlow = buildCondition(*Right);
-        if (Operator == "&&") {
-          connect(LeftFlow.TrueExits, RightFlow.Entry);
-          LeftFlow.TrueExits = std::move(RightFlow.TrueExits);
-          LeftFlow.FalseExits.insert(LeftFlow.FalseExits.end(),
-                                     RightFlow.FalseExits.begin(),
-                                     RightFlow.FalseExits.end());
-        } else {
-          connect(LeftFlow.FalseExits, RightFlow.Entry);
-          LeftFlow.FalseExits = std::move(RightFlow.FalseExits);
-          LeftFlow.TrueExits.insert(LeftFlow.TrueExits.end(),
-                                    RightFlow.TrueExits.begin(),
-                                    RightFlow.TrueExits.end());
-        }
-        return LeftFlow;
-      }
+      if (Operator == "&&" || Operator == "||")
+        return buildShortCircuit(Node, Operator == "&&");
       if (isAssignmentOperator(Operator))
         return buildAtomicCondition(Node, assignmentControlOperands(Node));
       if (Operator == ",") {
@@ -1303,7 +1435,7 @@ private:
         const auto Prefix = buildExpression(*Left);
         auto Result = buildCondition(*Right);
         connect(Prefix.Exits, Result.Entry);
-        Result.Entry = Prefix.Entry;
+        Result.enterThrough(Prefix);
         return Result;
       }
     }
@@ -1317,111 +1449,88 @@ private:
              "logical negation is missing its operand");
       ConditionFragment Result = buildCondition(*Operand);
       std::swap(Result.TrueExits, Result.FalseExits);
+      std::swap(Result.CanBeTrue, Result.CanBeFalse);
       return Result;
     }
 
-    if (isConditionalExpression(Payload.Kind)) {
-      const auto Operands = conditionalOperands(Node);
-      if (const auto Selected = selectedCompileTimeArm(Node, Operands))
-        return buildCondition(*Selected);
-      const auto Prefix = buildConditionalPrefix(Node);
-      auto Selector = buildCondition(Operands.Selector);
-      ConditionFragment TrueFlow = buildCondition(Operands.Then);
-      ConditionFragment FalseFlow = buildCondition(Operands.Else);
-      connect(Selector.TrueExits, TrueFlow.Entry);
-      connect(Selector.FalseExits, FalseFlow.Entry);
-      TrueFlow.TrueExits.insert(TrueFlow.TrueExits.end(),
-                                FalseFlow.TrueExits.begin(),
-                                FalseFlow.TrueExits.end());
-      TrueFlow.FalseExits.insert(TrueFlow.FalseExits.end(),
-                                 FalseFlow.FalseExits.begin(),
-                                 FalseFlow.FalseExits.end());
-      TrueFlow.Entry = Selector.Entry;
-      if (Prefix) {
-        connect(Prefix->Exits, TrueFlow.Entry);
-        TrueFlow.Entry = Prefix->Entry;
-      }
-      return TrueFlow;
-    }
+    if (isConditionalExpression(Payload.Kind))
+      return buildConditionalTest(Node);
 
     return buildAtomicCondition(Node, controlOperands(Node));
   }
 
-  [[nodiscard]] FlowFragment buildWhile(ast::AstNodeId Node) {
-    ConditionFragment Condition = buildParentCondition(Node);
-    const CfgNodeId After = continuation();
-
+  [[nodiscard]] FlowFragment
+  buildLoopBody(ast::AstNodeId Node, CfgNodeId After, CfgNodeId ContinueTarget,
+                std::optional<CfgBranchId> Branch = {}) {
     BreakTargets.push_back(After);
-    ContinueTargets.push_back(Condition.Entry);
-    const auto BodyNode = child(Node, ast::AstEdgeRole::Body);
-    FlowFragment Body = BodyNode ? buildNode(*BodyNode) : makeEmptyAnchor();
+    ContinueTargets.push_back(ContinueTarget);
+    auto Body = buildBody(child(Node, ast::AstEdgeRole::Body), Branch);
     ContinueTargets.pop_back();
     BreakTargets.pop_back();
+    return Body;
+  }
 
-    connect(Condition.TrueExits, Body.Entry);
+  [[nodiscard]] FlowFragment buildWhile(ast::AstNodeId Node) {
+    const auto Condition = buildParentCondition(Node);
+    const auto After = continuation();
+    const auto TrueBranch = branch(Condition, CfgEdgeKind::TrueBranch);
+    const auto BodyBegin = Graph.nodeCount();
+    const auto Body = buildLoopBody(Node, After, Condition.Entry, TrueBranch);
+
+    connect(Condition.TrueExits, Body.Entry, TrueBranch);
     connect(Condition.FalseExits, After);
     connect(Body.Exits, Condition.Entry);
-    return FlowFragment{Condition.Entry, {{After}}};
+    recordLoop(Condition, Body.Entry, BodyBegin);
+    return {Condition.Entry, {{After}}};
   }
 
   [[nodiscard]] FlowFragment buildDo(ast::AstNodeId Node) {
-    ConditionFragment Condition = buildParentCondition(Node);
-    const CfgNodeId After = continuation();
-
-    BreakTargets.push_back(After);
-    ContinueTargets.push_back(Condition.Entry);
-    const auto BodyNode = child(Node, ast::AstEdgeRole::Body);
-    FlowFragment Body = BodyNode ? buildNode(*BodyNode) : makeEmptyAnchor();
-    ContinueTargets.pop_back();
-    BreakTargets.pop_back();
+    const auto Condition = buildParentCondition(Node);
+    const auto After = continuation();
+    const auto BodyBegin = Graph.nodeCount();
+    const auto Body = buildLoopBody(Node, After, Condition.Entry);
 
     connect(Body.Exits, Condition.Entry);
     connect(Condition.TrueExits, Body.Entry);
     connect(Condition.FalseExits, After);
-    return FlowFragment{Body.Entry, {{After}}};
+    recordLoop(Condition, Body.Entry, BodyBegin);
+    return {Body.Entry, {{After}}};
   }
 
   [[nodiscard]] FlowFragment buildFor(ast::AstNodeId Node) {
     std::optional<FlowFragment> Initializer;
-    const std::vector<ast::AstNodeId> Initializers =
-        children(Node, ast::AstEdgeRole::Initializer);
+    const auto Initializers = children(Node, ast::AstEdgeRole::Initializer);
     if (!Initializers.empty())
       Initializer = buildSequence(Initializers);
 
-    std::optional<ConditionFragment> Condition;
-    const std::vector<ast::AstNodeId> Conditions =
-        children(Node, ast::AstEdgeRole::Condition);
-    if (!Conditions.empty())
-      Condition = buildParentCondition(Node);
-    else {
-      const CfgNodeId Always = continuation();
-      Condition = ConditionFragment{Always, {{Always}}, {}};
-    }
-
-    const CfgNodeId After = continuation();
+    const auto Condition = children(Node, ast::AstEdgeRole::Condition).empty()
+                               ? unconditionalLoop()
+                               : buildParentCondition(Node);
+    const auto After = continuation();
+    const auto TrueBranch = branch(Condition, CfgEdgeKind::TrueBranch);
+    const auto BodyBegin = Graph.nodeCount();
     std::optional<FlowFragment> Increment;
-    if (const auto IncrementNode = child(Node, ast::AstEdgeRole::Increment))
-      Increment = buildExpression(*IncrementNode);
-    const CfgNodeId ContinueTarget =
-        Increment ? Increment->Entry : Condition->Entry;
+    if (const auto IncrementNode = child(Node, ast::AstEdgeRole::Increment)) {
+      Increment =
+          inBranch(TrueBranch, [&] { return buildExpression(*IncrementNode); });
+    }
+    const auto ContinueTarget = Increment ? Increment->Entry : Condition.Entry;
+    const auto Body = buildLoopBody(Node, After, ContinueTarget, TrueBranch);
 
-    BreakTargets.push_back(After);
-    ContinueTargets.push_back(ContinueTarget);
-    const auto BodyNode = child(Node, ast::AstEdgeRole::Body);
-    FlowFragment Body = BodyNode ? buildNode(*BodyNode) : makeEmptyAnchor();
-    ContinueTargets.pop_back();
-    BreakTargets.pop_back();
-
-    connect(Condition->TrueExits, Body.Entry);
-    connect(Condition->FalseExits, After);
+    connect(Condition.TrueExits, Body.Entry, TrueBranch);
+    connect(Condition.FalseExits, After);
     connect(Body.Exits, ContinueTarget);
     if (Increment)
-      connect(Increment->Exits, Condition->Entry);
+      connect(Increment->Exits, Condition.Entry);
     if (Initializer)
-      connect(Initializer->Exits, Condition->Entry);
+      connect(Initializer->Exits, Condition.Entry);
+    recordLoop(Condition, Body.Entry, BodyBegin);
+    return {Initializer ? Initializer->Entry : Condition.Entry, {{After}}};
+  }
 
-    return FlowFragment{Initializer ? Initializer->Entry : Condition->Entry,
-                        {{After}}};
+  [[nodiscard]] ConditionFragment unconditionalLoop() {
+    const auto Always = continuation();
+    return {Always, {{Always}}, {}};
   }
 
   [[nodiscard]] CfgExpression rangeTemporary(std::string Name,
@@ -1536,26 +1645,31 @@ private:
         CfgNodeKind::Condition, Node, displayExpression(Comparison),
         Semantics.ConditionMayThrow,
         CfgAction{CfgActionKind::Test, Comparison});
-    const auto Increment =
-        addSemanticNode(CfgNodeKind::Operation, Node,
-                        displayExpression(Advance), Semantics.IncrementMayThrow,
-                        CfgAction{CfgActionKind::Evaluate, Advance});
-    const auto Element =
-        buildRangeElement(*LoopVariable, Begin, Semantics.ElementMayThrow);
     const auto After = continuation();
-
-    BreakTargets.push_back(After);
-    ContinueTargets.push_back(Increment);
-    FlowFragment Body = buildNode(*BodyNode);
-    ContinueTargets.pop_back();
-    BreakTargets.pop_back();
+    const auto TrueBranch =
+        Structure.addBranch(Condition, CfgEdgeKind::TrueBranch);
+    const auto BodyBegin = Graph.nodeCount();
+    const auto Increment = inBranch(TrueBranch, [&] {
+      return addSemanticNode(CfgNodeKind::Operation, Node,
+                             displayExpression(Advance),
+                             Semantics.IncrementMayThrow,
+                             CfgAction{CfgActionKind::Evaluate, Advance});
+    });
+    const auto Element = inBranch(TrueBranch, [&] {
+      return buildRangeElement(*LoopVariable, Begin, Semantics.ElementMayThrow);
+    });
+    const auto Body = buildLoopBody(Node, After, Increment, TrueBranch);
 
     addEdge(BindEnd, Condition, CfgEdgeKind::Flow, Node);
-    addEdge(Condition, Element, CfgEdgeKind::TrueBranch, Node);
+    const auto Taken =
+        addEdge(Condition, Element, CfgEdgeKind::TrueBranch, Node);
+    Structure.recordEdge(TrueBranch, Graph.edge(Taken));
     addEdge(Condition, After, CfgEdgeKind::FalseBranch, Node);
     addEdge(Element, Body.Entry, CfgEdgeKind::Flow, Node);
     connect(Body.Exits, Increment);
     addEdge(Increment, Condition, CfgEdgeKind::Flow, Node);
+    Structure.recordLoop(Condition, Condition, Element, BodyBegin,
+                         Graph.nodeCount());
     return {Initializer ? Initializer->Entry : RangeEntry, {{After}}};
   }
 
@@ -1590,18 +1704,23 @@ private:
     }
 
     const CfgNodeId After = continuation();
-    std::vector<SwitchTarget> Targets;
-    SwitchTargets.push_back(&Targets);
-    BreakTargets.push_back(After);
     const auto BodyNode = child(Node, ast::AstEdgeRole::Body);
-    FlowFragment Body = BodyNode ? buildNode(*BodyNode) : makeEmptyAnchor();
+    SwitchScope Scope{Condition, BodyNode && hasCase(*BodyNode)};
+    SwitchScopes.push_back(&Scope);
+    BreakTargets.push_back(After);
+    std::optional<CfgBranchId> Active;
+    const auto Body =
+        BodyNode ? buildSwitchItem(*BodyNode, Active) : makeEmptyAnchor();
     BreakTargets.pop_back();
-    SwitchTargets.pop_back();
+    SwitchScopes.pop_back();
     connect(Body.Exits, After);
 
     bool HasDefault = false;
-    for (const SwitchTarget &Target : Targets) {
-      addEdge(Condition, Target.Node, Target.Kind, Target.Origin, Target.Label);
+    for (const SwitchTarget &Target : Scope.Targets) {
+      const auto Edge = addEdge(Condition, Target.Node, Target.Kind,
+                                Target.Origin, Target.Label);
+      if (Target.Branch)
+        Structure.recordEdge(*Target.Branch, Graph.edge(Edge));
       HasDefault = HasDefault || Target.Kind == CfgEdgeKind::DefaultBranch;
     }
     if (!HasDefault)
@@ -1613,31 +1732,72 @@ private:
     return FlowFragment{Prefix ? Prefix->Entry : ConditionEntry, {{After}}};
   }
 
-  [[nodiscard]] FlowFragment buildCase(ast::AstNodeId Node, bool IsDefault) {
-    if (SwitchTargets.empty())
+  [[nodiscard]] bool hasCase(ast::AstNodeId Node) const {
+    const auto Kind = Ast.node(Node).Payload.Kind;
+    if (Kind == ast::AstNodeKind::CaseStatement)
+      return true;
+    if (Kind == ast::AstNodeKind::SwitchStatement ||
+        Kind == ast::AstNodeKind::LambdaExpression)
+      return false;
+    for (const auto Edge : Ast.outgoingEdges(Node)) {
+      if (hasCase(Ast.edge(Edge).Target))
+        return true;
+    }
+    return false;
+  }
+
+  [[nodiscard]] FlowFragment
+  buildSwitchItem(ast::AstNodeId Node, std::optional<CfgBranchId> &Active) {
+    const auto Kind = Ast.node(Node).Payload.Kind;
+    if (Kind == ast::AstNodeKind::CaseStatement ||
+        Kind == ast::AstNodeKind::DefaultStatement)
+      return buildCase(Node, Kind == ast::AstNodeKind::DefaultStatement,
+                       &Active);
+    if (Kind == ast::AstNodeKind::CompoundStatement ||
+        Kind == ast::AstNodeKind::OtherStatement) {
+      const auto Contents = children(Node);
+      if (!Contents.empty())
+        return buildSequence(Contents, [&](ast::AstNodeId Child) {
+          return buildSwitchItem(Child, Active);
+        });
+    }
+    if (Kind == ast::AstNodeKind::LabelStatement)
+      return inBranch(Active, [&] { return buildLabel(Node, &Active); });
+    return buildBody(Node, Active);
+  }
+
+  [[nodiscard]] FlowFragment
+  buildCase(ast::AstNodeId Node, bool IsDefault,
+            std::optional<CfgBranchId> *Active = nullptr) {
+    if (SwitchScopes.empty())
       fail(CfgBuildErrorCode::InvalidAst, Node,
            "case label has no enclosing switch");
 
     std::string Label = "default";
     if (!IsDefault) {
-      const std::optional<std::string> &CaseLabel =
-          Ast.node(Node).Payload.Metadata.CaseLabel;
-      Label = "case " + (CaseLabel ? *CaseLabel : std::string("?"));
+      const auto &CaseLabel = Ast.node(Node).Payload.Metadata.CaseLabel;
+      Label = "case " + CaseLabel.value_or("?");
     }
-    const CfgNodeId Anchor = continuation();
-    SwitchTargets.back()->push_back(SwitchTarget{
-        Anchor,
-        IsDefault ? CfgEdgeKind::DefaultBranch : CfgEdgeKind::CaseBranch, Node,
-        Label});
+    auto &Scope = *SwitchScopes.back();
+    const auto Outcome =
+        IsDefault ? CfgEdgeKind::DefaultBranch : CfgEdgeKind::CaseBranch;
+    std::optional<CfgBranchId> Branch;
+    if (Scope.HasCases)
+      Branch = Structure.addBranch(Scope.Decision, Outcome, Label);
+    const auto Anchor = continuation();
+    Scope.Targets.push_back({Anchor, Outcome, Node, std::move(Label), Branch});
 
-    const ast::AstEdgeRole BodyRole =
+    auto Local = Branch;
+    auto &Following = Active ? *Active : Local;
+    Following = Branch;
+    const auto BodyRole =
         IsDefault ? ast::AstEdgeRole::DefaultBody : ast::AstEdgeRole::CaseBody;
     const auto BodyNode = child(Node, BodyRole);
     if (!BodyNode)
-      return FlowFragment{Anchor, {{Anchor}}};
-    FlowFragment Body = buildNode(*BodyNode);
+      return {Anchor, {{Anchor}}};
+    auto Body = buildSwitchItem(*BodyNode, Following);
     addEdge(Anchor, Body.Entry, CfgEdgeKind::Flow);
-    return FlowFragment{Anchor, std::move(Body.Exits)};
+    return {Anchor, std::move(Body.Exits)};
   }
 
   [[nodiscard]] FlowFragment buildExpression(ast::AstNodeId Node) {
@@ -1708,10 +1868,15 @@ private:
     const auto Selector = buildCondition(Operands.Selector);
     if (!Result && !Ast.node(Node).Payload.Metadata.HasVoidType)
       Result = newValue();
-    auto Then = buildConditionalArm(Operands.Then, Result);
-    const auto Else = buildConditionalArm(Operands.Else, Result);
-    connect(Selector.TrueExits, Then.Entry);
-    connect(Selector.FalseExits, Else.Entry);
+    const auto TrueBranch = branch(Selector, CfgEdgeKind::TrueBranch);
+    const auto FalseBranch = branch(Selector, CfgEdgeKind::FalseBranch);
+    auto Then = inBranch(
+        TrueBranch, [&] { return buildConditionalArm(Operands.Then, Result); });
+    const auto Else = inBranch(FalseBranch, [&] {
+      return buildConditionalArm(Operands.Else, Result);
+    });
+    connect(Selector.TrueExits, Then.Entry, TrueBranch);
+    connect(Selector.FalseExits, Else.Entry, FalseBranch);
     Then.Exits.insert(Then.Exits.end(), Else.Exits.begin(), Else.Exits.end());
     Then.Entry = Selector.Entry;
     Then.Value = Then.Exits.empty() ? std::nullopt : Result;
@@ -1896,6 +2061,7 @@ private:
   const ast::FunctionAstGraph &FunctionGraph;
   const ast::AstGraph &Ast;
   CfgGraph Graph;
+  CfgStructureBuilder Structure;
   std::vector<std::optional<CfgValueId>> Values;
   std::size_t ValueCount = 0;
   std::vector<bool> Transparent;
@@ -1905,7 +2071,7 @@ private:
   std::vector<CfgNodeId> ContinueTargets;
   std::optional<CfgNodeId> Terminate;
   std::vector<ExceptionScope> ExceptionScopes;
-  std::vector<std::vector<SwitchTarget> *> SwitchTargets;
+  std::vector<SwitchScope *> SwitchScopes;
   std::unordered_map<std::string, CfgNodeId> Labels;
   std::vector<PendingLabelBranch> PendingLabelBranches;
   std::vector<std::string> AllLabels;

@@ -52,6 +52,11 @@ func TestGraphEndpointsIntegration(t *testing.T) {
 			if !strings.Contains(body.DOT, `bgcolor="transparent"`) {
 				t.Fatalf("expected a transparent graph background: %s", body.DOT)
 			}
+			hasCFG := strings.Contains(body.DOT, `id="cfg_`)
+			hasCDG := strings.Contains(body.DOT, `class="cdg-edge"`)
+			if hasCFG != (test.graphName == "CFG") || hasCDG != (test.graphName == "CDG") {
+				t.Fatalf("expected only %s graph edges: %s", test.graphName, body.DOT)
+			}
 		})
 	}
 }

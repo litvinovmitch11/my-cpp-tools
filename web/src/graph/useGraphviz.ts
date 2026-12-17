@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AnalysisKind } from "../api/analysis";
 import type { WorkerRequest, WorkerResponse } from "../workers/messages";
 import type { LayoutResult } from "./types";
 
@@ -61,8 +60,12 @@ export function useGraphviz() {
             // A completed layout can already belong to an older request.
             if (message.renderId !== renderIdRef.current) return;
             if (message.kind === "svg") {
-                const { renderId, svg, dependencies, sourceNodes } = message;
-                setResult({ renderId, svg, dependencies, sourceNodes });
+                const { renderId, svg, sourceNodes } = message;
+                setResult({
+                    renderId,
+                    svg,
+                    sourceNodes,
+                });
                 setError(null);
                 setIsRendering(false);
             } else {
@@ -91,7 +94,7 @@ export function useGraphviz() {
         setGeneration((current) => current + 1);
     }, []);
 
-    const render = useCallback((dot: string, analysis: AnalysisKind) => {
+    const render = useCallback((dot: string) => {
         const worker = workerRef.current;
         if (!worker || !workerReadyRef.current) return;
         renderIdRef.current += 1;
@@ -101,7 +104,6 @@ export function useGraphviz() {
         const request: WorkerRequest = {
             kind: "layout",
             renderId: renderIdRef.current,
-            analysis,
             dot,
         };
         worker.postMessage(request);

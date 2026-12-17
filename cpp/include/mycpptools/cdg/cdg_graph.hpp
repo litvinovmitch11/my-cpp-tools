@@ -22,14 +22,13 @@ enum class CdgNodeKind {
 };
 
 enum class CdgEdgeKind {
-  Control,
-  ExceptionalControl,
+  Structural,
+  LoopRepetition,
 };
 
 [[nodiscard]] std::string_view toString(CdgNodeKind Kind) noexcept;
 [[nodiscard]] std::string_view toString(CdgEdgeKind Kind) noexcept;
 [[nodiscard]] CdgNodeKind toCdgNodeKind(cfg::CfgNodeKind Kind) noexcept;
-[[nodiscard]] CdgEdgeKind toCdgEdgeKind(cfg::CfgEdgeKind Kind) noexcept;
 
 struct CdgNodeMetadata {
   cfg::CfgNodeId CfgOrigin;
@@ -49,9 +48,9 @@ struct CdgNode {
 
 struct CdgEdge {
   CdgEdgeKind Kind;
-  cfg::CfgEdgeId CfgOrigin;
-  cfg::CfgEdgeKind ControllingBranch;
-  std::optional<std::string> Label;
+  std::optional<cfg::CfgEdgeId> CfgOrigin = {};
+  std::optional<cfg::CfgEdgeKind> Outcome = {};
+  std::optional<std::string> Label = {};
 };
 
 using CdgGraph = graph::DirectedGraph<CdgNode, CdgEdge>;
@@ -61,7 +60,8 @@ using CdgEdgeId = CdgGraph::EdgeId;
 class FunctionCdgGraph {
 public:
   // Throws std::invalid_argument unless Graph contains exactly one node for
-  // every CFG node named by NodesByCfg, with the entry node as its root.
+  // every CFG node, with structural parents and repetition matching the CFG
+  // control structure. The exit is retained for node mapping.
   FunctionCdgGraph(const cfg::FunctionCfgGraph &CfgFunction, CdgGraph Graph,
                    std::vector<CdgNodeId> NodesByCfg);
 

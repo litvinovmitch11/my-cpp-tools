@@ -17,14 +17,11 @@ function fixture(layer: "cfg" | "cdg", name: string) {
     );
 }
 
-const cfgBranches = fixture("cfg", "branches");
-const cfgLoops = fixture("cfg", "loops");
-const cfgUnreachable = fixture("cfg", "unreachable");
-const cdgBranches = fixture("cdg", "branches");
 const cdgEmpty = fixture("cdg", "empty");
 const cdgExceptions = fixture("cdg", "exceptions_and_labels");
+const cdgHierarchy = fixture("cdg", "cdg_hierarchy");
 const cdgLoops = fixture("cdg", "loops");
-const cdgUnreachable = fixture("cdg", "unreachable");
+const cfgExceptions = fixture("cfg", "exceptions_and_labels");
 
 let graphviz: Graphviz;
 
@@ -36,117 +33,100 @@ function parseSvg(svg: string) {
     return new DOMParser().parseFromString(svg, "image/svg+xml");
 }
 
-function nodePositions(svg: Document) {
-    return Array.from(svg.querySelectorAll("g.node"), (node) => {
-        const label = node.querySelector("text");
-        return [
-            node.querySelector("title")?.textContent,
-            label?.getAttribute("x"),
-            label?.getAttribute("y"),
-        ];
-    }).sort();
-}
-
 describe("Graphviz graph layout", () => {
-    it.each([
-        { example: "multiple functions", cfg: cfgBranches, cdg: cdgBranches },
-        { example: "loops", cfg: cfgLoops, cdg: cdgLoops },
-        {
-            example: "unreachable nodes",
-            cfg: cfgUnreachable,
-            cdg: cdgUnreachable,
-        },
-    ])("keeps the CFG layout for $example", ({ cfg, cdg }) => {
-        const original = parseSvg(layoutGraph(graphviz, cfg, "cfg").svg);
-        const layered = layoutGraph(graphviz, cdg, "cdg");
-        const svg = parseSvg(layered.svg);
-
-        expect(nodePositions(svg)).toEqual(nodePositions(original));
-        expect(svg.documentElement.getAttribute("viewBox")).toBe(
-            original.documentElement.getAttribute("viewBox"),
-        );
-        expect(svg.querySelector("g.graph")?.getAttribute("transform")).toBe(
-            original.querySelector("g.graph")?.getAttribute("transform"),
-        );
-        expect(svg.querySelectorAll("g.cluster")).toHaveLength(
-            original.querySelectorAll("g.cluster").length,
-        );
-        expect(svg.querySelectorAll("g.cfg-edge")).toHaveLength(
-            original.querySelectorAll("g.edge").length,
-        );
-        expect(svg.querySelectorAll("g.cdg-edge > path")).toHaveLength(
-            layered.dependencies!.length,
-        );
+    it("packs function clusters in source order on one top-aligned row", () => {
+        const result = layoutGraph(graphviz, cdgHierarchy);
+        const svg = parseSvg(result.svg);
+        const titles = Array.from(svg.querySelectorAll("g.cluster > text"));
+        expect(titles.length).toBeGreaterThan(2);
+        expect(
+            Array.from(
+                svg.querySelectorAll("g.cluster"),
+                (cluster) => cluster.id,
+            ),
+        ).toEqual(titles.map((_, index) => `cluster_${index}`));
+        expect(
+            new Set(titles.map((title) => title.getAttribute("y"))).size,
+        ).toBe(1);
+        for (let index = 1; index < titles.length; ++index)
+            expect(Number(titles[index]?.getAttribute("x"))).toBeGreaterThan(
+                Number(titles[index - 1]?.getAttribute("x")),
+            );
     });
 
-    it("keeps the same rounded positions in tall CFG and CDG layouts", () => {
-        const execution = Array.from(
-            { length: 150 },
-            (_, index) => `n${index} -> n${index + 1};`,
-        ).join("\n");
-        const base = `graph [pad=0.2, ranksep=1];
-            subgraph cluster_0 { ${execution} }`;
-        const cfg = parseSvg(
-            layoutGraph(graphviz, `digraph CFG { ${base} }`, "cfg").svg,
+    it("lays out CDG repetition and CFG exception edges in their own graphs", () => {
+        const hierarchy = parseSvg(layoutGraph(graphviz, cdgLoops).svg);
+        const repeat = Array.from(
+            hierarchy.querySelectorAll("g.cdg-edge"),
+        ).find((edge) => edge.querySelector("text")?.textContent === "repeat");
+        expect(
+            repeat?.querySelector("path")?.getAttribute("stroke-dasharray"),
+        ).toBeTruthy();
+        expect(hierarchy.querySelector('[id^="cfg_"]')).toBeNull();
+
+        const cfg = parseSvg(layoutGraph(graphviz, cfgExceptions).svg);
+        const cdg = parseSvg(layoutGraph(graphviz, cdgExceptions).svg);
+        const flow = Array.from(cfg.querySelectorAll("g.edge")).find(
+            (edge) => edge.querySelector("text")?.textContent === "throws",
         );
-        const cdg = parseSvg(
+        expect(flow?.querySelector("path")?.getAttribute("stroke")).toBe(
+            "#fbbf83",
+        );
+        expect(cfg.querySelector("g.cdg-edge")).toBeNull();
+        expect(cdg.querySelector('[id^="cfg_"]')).toBeNull();
+    });
+
+    it("lays out the lecture CDG by hierarchy level", () => {
+        const result = layoutGraph(graphviz, cdgHierarchy);
+        const svg = parseSvg(result.svg);
+        const graphNode = (id: string) => svg.getElementById(id);
+        const rank = (id: string) =>
+            Number(graphNode(id)?.querySelector("text")?.getAttribute("y"));
+
+        expect(graphNode("f0_n0")?.querySelector("text")?.textContent).toBe(
+            "fib",
+        );
+        expect(graphNode("f0_n1")).toBeNull();
+        expect(svg.querySelectorAll('[id^="cfg_"]')).toHaveLength(0);
+
+        const outer = rank("f0_n6");
+        const body = rank("f0_n11");
+        expect(rank("f0_n0")).toBeLessThan(outer);
+        expect(rank("f0_n8")).toBe(outer);
+        expect(rank("f0_n9")).toBe(outer);
+        expect(rank("f0_n14")).toBe(outer);
+        expect(body).toBeGreaterThan(outer);
+        expect(rank("f0_n7")).toBe(body);
+        expect(rank("f0_n10")).toBe(body);
+        expect(rank("f3_n3")).toBe(rank("f3_n5"));
+        expect(rank("f3_n4")).toBeGreaterThan(rank("f3_n5"));
+
+        const source = result.sourceNodes.find(({ id }) => id === "f0_n14");
+        expect(source?.range).toBeDefined();
+        const repeat = Array.from(svg.querySelectorAll("g.cdg-edge")).find(
+            (edge) =>
+                edge.querySelector("title")?.textContent === "f0_n9->f0_n9",
+        );
+        expect(
+            repeat?.querySelector("path")?.getAttribute("stroke-dasharray"),
+        ).toBeTruthy();
+    });
+
+    it("renders a function with only a hierarchy root", () => {
+        const svg = parseSvg(
             layoutGraph(
                 graphviz,
-                `digraph CDG {
-                    class="layered-cdg";
-                    ${base}
-                    n0 -> n0 [key=loop, id=loop, class="cdg-edge"];
-                }`,
-                "cdg",
+                "digraph CDG { subgraph cluster_0 { f0_n0 [id=f0_n0, label=empty]; } }",
             ).svg,
         );
-
-        expect(nodePositions(cdg)).toEqual(nodePositions(cfg));
-        expect(cdg.documentElement.getAttribute("viewBox")).toBe(
-            cfg.documentElement.getAttribute("viewBox"),
-        );
-        expect(cdg.querySelector("g.graph")?.getAttribute("transform")).toBe(
-            cfg.querySelector("g.graph")?.getAttribute("transform"),
-        );
+        expect(svg.querySelectorAll("g.node")).toHaveLength(1);
+        expect(
+            svg.getElementById("f0_n0")?.querySelector("text")?.textContent,
+        ).toBe("empty");
     });
 
-    it("preserves parallel dependencies, self loops and exceptional control", () => {
-        const loops = layoutGraph(graphviz, cdgLoops, "cdg");
-        const loopSvg = parseSvg(loops.svg);
-        const selfLoop = loops.dependencies?.find(
-            ({ controller, dependent }) => controller === dependent,
-        );
-        expect(selfLoop).toBeDefined();
-        expect(
-            loopSvg.getElementById(selfLoop!.id)?.querySelector("path"),
-        ).toBeTruthy();
-        expect(
-            loopSvg
-                .getElementById(selfLoop!.branch)
-                ?.classList.contains("cfg-edge"),
-        ).toBe(true);
-        expect(new Set(loops.dependencies?.map(({ id }) => id)).size).toBe(
-            loops.dependencies?.length,
-        );
-
-        const exceptions = parseSvg(
-            layoutGraph(graphviz, cdgExceptions, "cdg").svg,
-        );
-        const exceptionalEdge = exceptions.querySelector(
-            "g.cdg-edge.exceptional-control > path",
-        );
-        const exceptionalFlow = exceptions.querySelector(
-            "g.cfg-edge.exceptional-flow > path",
-        );
-        expect(exceptionalFlow?.getAttribute("stroke")).toBe("#fbbf83");
-        expect(exceptionalEdge?.getAttribute("stroke")).toBe("#c4b5fd");
-        expect(exceptionalFlow?.getAttribute("stroke-dasharray")).toBe("5,2");
-        expect(exceptionalEdge?.getAttribute("stroke-dasharray")).toBe("1,5");
-    });
-
-    it("keeps layer controls available for an empty CDG", () => {
-        const empty = layoutGraph(graphviz, cdgEmpty, "cdg");
-        expect(empty.dependencies).toEqual([]);
+    it("renders an empty CDG without nodes", () => {
+        const empty = layoutGraph(graphviz, cdgEmpty);
         expect(parseSvg(empty.svg).querySelectorAll("g.node")).toHaveLength(0);
     });
 });

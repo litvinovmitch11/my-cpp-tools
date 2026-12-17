@@ -232,11 +232,15 @@ these examples:
 | --- | --- |
 | `basic` | multiple functions, parameters, local declarations, binary expressions, and returns |
 | `branches` | nested conditions, calls, short-circuit operands, and conditional expressions |
+| `cdg_hierarchy` | source nesting for the Fibonacci example, labels, loops, and exception handlers |
 | `clang_extensions` | indirect goto, case ranges, inline assembly, `asm goto`, GNU conditionals, compile-time choice expressions, and statement expressions |
+| `constant_conditions` | constant Boolean tests, short-circuit operands, and comma expressions with side effects |
 | `constexpr` | concrete and dependent `if constexpr` branches |
 | `control_flow` | `if`, classic `for`, `while`, `do`, `switch`, `case`, `default`, `break`, and `continue` |
+| `control_semantics` | throwing and nested conditional arms, sequenced operands, default arguments, and dependent range protocols |
 | `coroutines` | coroutine body materialization, `co_await`, `co_yield`, and `co_return` |
 | `empty` | a valid translation unit with no collected function |
+| `exceptions_and_labels` | `try`, `catch`, `throw`, labels, and direct `goto` |
 | `expressions` | unary, binary, conditional, cast, pointer, subscript, unevaluated, assignment, and transparent parenthesized expressions |
 | `function_definitions` | defaulted and deleted special members, destructor, overloaded call operator, explicit specialization, and exclusion of an implicit template instantiation |
 | `lambdas` | captures, throwing capture initializers, lambda body ownership, parameters, and invocation |
@@ -247,7 +251,6 @@ these examples:
 | `range_for` | range-for structure and compiler-created traversal details |
 | `switch_and_goto` | switch cases, fallthrough, direct goto, labels, and call conditions |
 | `templates_and_methods` | primary function templates, `if constexpr`, fields, and member functions |
-| `exceptions_and_labels` | `try`, `catch`, `throw`, labels, and direct `goto` |
 | `unreachable` | AST retention for statements following an unconditional transfer |
 
 Additional integration tests verify that invalid C++ produces diagnostics, a

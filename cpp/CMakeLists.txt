@@ -76,6 +76,7 @@ add_library(mycpptools_cfg STATIC
     src/cfg/cfg_builder.cpp
     src/cfg/cfg_expression.cpp
     src/cfg/cfg_graph.cpp
+    src/cfg/cfg_structure_builder.cpp
     src/cfg/compact_cfg.cpp
 )
 add_library(mycpptools::cfg ALIAS mycpptools_cfg)
@@ -87,7 +88,6 @@ target_link_libraries(mycpptools_cfg PUBLIC
 add_library(mycpptools_cdg STATIC
     src/cdg/cdg_builder.cpp
     src/cdg/cdg_graph.cpp
-    src/cdg/post_dominators.cpp
 )
 add_library(mycpptools::cdg ALIAS mycpptools_cdg)
 mycpptools_configure_target(mycpptools_cdg)
@@ -132,7 +132,6 @@ if(BUILD_TESTING)
             cfg_graph_test
             cfg_builder_test
             cdg_graph_test
-            post_dominators_test
             cdg_builder_test
             dot_writer_test
             graph_dot_serializer_test

@@ -38,13 +38,21 @@ public:
                          cfg::CfgEdge{Kind, std::nullopt, std::move(Label)});
   }
 
+  void own(cfg::CfgNodeId Node, cfg::CfgControlBranch Branch) {
+    Control.Owners.resize(Graph.nodeCount());
+    Control.Owners[Node.value()] = cfg::CfgBranchId{Control.Branches.size()};
+    Control.Branches.push_back(std::move(Branch));
+  }
+
   [[nodiscard]] cfg::FunctionCfgGraph
   finish(std::string FunctionId = "function-id") {
     return cfg::FunctionCfgGraph(makeTestFunction(std::move(FunctionId)),
-                                 std::move(Graph), Exit);
+                                 std::move(Graph), Exit, {},
+                                 std::move(Control));
   }
 
   cfg::CfgGraph Graph;
+  cfg::CfgControlStructure Control;
   cfg::CfgNodeId Entry{0};
   cfg::CfgNodeId Exit{0};
 };

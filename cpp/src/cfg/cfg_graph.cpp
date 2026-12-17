@@ -156,6 +156,70 @@ static void validateCfgGraph(const CfgGraph &Graph, CfgNodeId Exit) {
     throw std::invalid_argument("function CFG entry edge must be flow");
 }
 
+[[nodiscard]] static bool isStructuralOutcome(CfgEdgeKind Kind) {
+  return Kind == CfgEdgeKind::TrueBranch || Kind == CfgEdgeKind::FalseBranch ||
+         Kind == CfgEdgeKind::CaseBranch ||
+         Kind == CfgEdgeKind::DefaultBranch ||
+         Kind == CfgEdgeKind::ExceptionBranch;
+}
+
+static void validateControlStructure(const CfgGraph &Graph, CfgNodeId Exit,
+                                     const CfgControlStructure &Control) {
+  if (!Control.Owners.empty() && Control.Owners.size() != Graph.nodeCount())
+    throw std::invalid_argument("CFG branch ownership must cover all nodes");
+
+  const auto IsDecision = [&](CfgNodeId Node) {
+    return Node.value() < Graph.nodeCount() &&
+           Graph.node(Node).Payload.Kind == CfgNodeKind::Condition;
+  };
+  for (const auto &Branch : Control.Branches) {
+    if (!IsDecision(Branch.Decision) || !isStructuralOutcome(Branch.Outcome))
+      throw std::invalid_argument("invalid CFG structural branch");
+    if (!Branch.ExecutionEdge)
+      continue;
+    if (Branch.ExecutionEdge->value() >= Graph.edgeCount())
+      throw std::invalid_argument("invalid CFG structural branch provenance");
+    const auto &Edge = Graph.edge(*Branch.ExecutionEdge);
+    if (Edge.Source != Branch.Decision || Edge.Payload.Kind != Branch.Outcome ||
+        Edge.Payload.Label != Branch.Label)
+      throw std::invalid_argument("invalid CFG structural branch provenance");
+  }
+
+  if (!Control.Owners.empty()) {
+    const auto Entry = *Graph.root();
+    if (Control.Owners[Entry.value()] || Control.Owners[Exit.value()])
+      throw std::invalid_argument("CFG boundaries cannot have a branch owner");
+
+    // Each node has at most one parent. Follow each parent chain once.
+    enum class Visit { Unseen, Active, Done };
+    std::vector<Visit> Visits(Graph.nodeCount(), Visit::Unseen);
+    std::vector<std::size_t> Path;
+    for (const auto &Node : Graph.nodes()) {
+      auto Index = Node.Id.value();
+      while (Visits[Index] == Visit::Unseen && Control.Owners[Index]) {
+        const auto Branch = Control.Owners[Index]->Index;
+        if (Branch >= Control.Branches.size())
+          throw std::invalid_argument("CFG branch owner ID is out of range");
+        Visits[Index] = Visit::Active;
+        Path.push_back(Index);
+        Index = Control.Branches[Branch].Decision.value();
+      }
+      if (Visits[Index] == Visit::Active)
+        throw std::invalid_argument("CFG branch ownership contains a cycle");
+      for (const auto Member : Path)
+        Visits[Member] = Visit::Done;
+      Path.clear();
+    }
+  }
+
+  std::vector<bool> Repeated(Graph.nodeCount(), false);
+  for (const auto Condition : Control.RepeatedConditions) {
+    if (!IsDecision(Condition) || Repeated[Condition.value()])
+      throw std::invalid_argument("invalid CFG repeated condition");
+    Repeated[Condition.value()] = true;
+  }
+}
+
 std::string_view toString(CfgNodeKind Kind) noexcept {
   switch (Kind) {
   case CfgNodeKind::Entry:
@@ -228,10 +292,12 @@ std::string_view toString(CfgEdgeKind Kind) noexcept {
 
 FunctionCfgGraph::FunctionCfgGraph(source::FunctionInfo Function,
                                    CfgGraph Graph, CfgNodeId Exit,
-                                   std::vector<CfgExpression> Parameters)
+                                   std::vector<CfgExpression> Parameters,
+                                   CfgControlStructure Control)
     : Function(std::move(Function)), Graph(std::move(Graph)), Exit(Exit),
-      Parameters(std::move(Parameters)) {
+      Parameters(std::move(Parameters)), Control(std::move(Control)) {
   validateCfgGraph(this->Graph, this->Exit);
+  validateControlStructure(this->Graph, this->Exit, this->Control);
 }
 
 const std::vector<CfgExpression> &
@@ -244,6 +310,19 @@ const source::FunctionInfo &FunctionCfgGraph::function() const noexcept {
 }
 
 const CfgGraph &FunctionCfgGraph::graph() const noexcept { return Graph; }
+
+const CfgControlStructure &FunctionCfgGraph::controlStructure() const noexcept {
+  return Control;
+}
+
+const CfgControlBranch *
+FunctionCfgGraph::controllingBranch(CfgNodeId Node) const {
+  if (Node.value() >= Graph.nodeCount())
+    throw std::out_of_range("CFG node ID is out of range");
+  if (Control.Owners.empty() || !Control.Owners[Node.value()])
+    return nullptr;
+  return &Control.Branches[Control.Owners[Node.value()]->Index];
+}
 
 CfgNodeId FunctionCfgGraph::entry() const noexcept { return *Graph.root(); }
 

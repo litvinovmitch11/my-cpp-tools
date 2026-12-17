@@ -1,5 +1,7 @@
 #include "mycpptools/cfg/cfg_graph.hpp"
 
+#include "support/cfg_test_graph.hpp"
+
 #include "support/test_support.hpp"
 
 #include <optional>
@@ -317,6 +319,32 @@ static void rejectsMalformedEntryAndExitShape() {
   }
 }
 
+static void rejectsCyclicBranchOwnership() {
+  mycpptools::test::CfgTestGraph Graph;
+  const auto First = Graph.addNode(cfg::CfgNodeKind::Condition, "first");
+  const auto Second = Graph.addNode(cfg::CfgNodeKind::Condition, "second");
+  (void)Graph.connect(Graph.Entry, First, cfg::CfgEdgeKind::Flow);
+  (void)Graph.connect(First, Second, cfg::CfgEdgeKind::TrueBranch);
+  (void)Graph.connect(Second, Graph.Exit, cfg::CfgEdgeKind::TrueBranch);
+  Graph.own(First, {Second, cfg::CfgEdgeKind::TrueBranch});
+  Graph.own(Second, {First, cfg::CfgEdgeKind::TrueBranch});
+  MYCPPTOOLS_EXPECT_THROWS(Graph.finish(), std::invalid_argument);
+}
+
+static void rejectsBranchProvenanceWithADifferentDecision() {
+  mycpptools::test::CfgTestGraph Graph;
+  const auto First = Graph.addNode(cfg::CfgNodeKind::Condition, "first");
+  const auto Second = Graph.addNode(cfg::CfgNodeKind::Condition, "second");
+  const auto Child = Graph.addNode(cfg::CfgNodeKind::Operation, "child");
+  (void)Graph.connect(Graph.Entry, First, cfg::CfgEdgeKind::Flow);
+  const auto Origin =
+      Graph.connect(First, Second, cfg::CfgEdgeKind::TrueBranch);
+  (void)Graph.connect(Second, Child, cfg::CfgEdgeKind::TrueBranch);
+  (void)Graph.connect(Child, Graph.Exit, cfg::CfgEdgeKind::Flow);
+  Graph.own(Child, {Second, cfg::CfgEdgeKind::TrueBranch, {}, Origin});
+  MYCPPTOOLS_EXPECT_THROWS(Graph.finish(), std::invalid_argument);
+}
+
 int main() {
   return mycpptools::test::runTests({
       {"exposes entry, exit, and reachability",
@@ -336,6 +364,9 @@ int main() {
       {"rejects malformed transfers", rejectsMalformedTransfers},
       {"rejects malformed condition and anchor edges",
        rejectsMalformedConditionAndAnchorEdges},
+      {"rejects cyclic branch ownership", rejectsCyclicBranchOwnership},
+      {"rejects branch provenance with a different decision",
+       rejectsBranchProvenanceWithADifferentDecision},
       {"rejects malformed entry and exit shape",
        rejectsMalformedEntryAndExitShape},
   });

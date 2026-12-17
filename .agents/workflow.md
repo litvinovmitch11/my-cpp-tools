@@ -31,6 +31,7 @@ Review an intentional graph change before updating goldens:
 ```bash
 cmake --build cpp/build --target update-ast-goldens
 cmake --build cpp/build --target update-cfg-goldens
+cmake --build cpp/build --target update-cdg-goldens
 ```
 
 For native architecture changes, also validate a release configuration with
@@ -45,8 +46,8 @@ go test -race ./...
 go vet ./...
 ```
 
-Native-process integration tests require both `AST_PRINTER_PATH` and
-`CFG_PRINTER_PATH`.
+Native-process integration tests require `AST_PRINTER_PATH`,
+`CFG_PRINTER_PATH`, and `CDG_PRINTER_PATH`.
 
 ### Web
 

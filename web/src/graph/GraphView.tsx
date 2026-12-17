@@ -1,6 +1,7 @@
 import {
     useCallback,
     useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -11,13 +12,10 @@ import { GraphControls } from "./GraphControls";
 import { sanitizeSvg } from "./svg-sanitize";
 import type { LayoutResult } from "./types";
 import { sourceNodeTarget, useGraphSourceNodes } from "./useGraphSourceNodes";
-import {
-    dependencyTarget,
-    useControlDependencies,
-} from "./useControlDependencies";
 import { maxZoom, minZoom, useGraphZoom } from "./useGraphZoom";
 
 type GraphRegion = {
+    id: string;
     functionIndex?: string;
     label: string;
 };
@@ -55,60 +53,32 @@ export function GraphView({
         result?.renderId,
     );
     const originalViewBoxRef = useRef("");
+    const svg = result?.svg;
     const cleanMarkup = useMemo(
-        () => ({ __html: result ? sanitizeSvg(result.svg) : "" }),
-        [result],
+        () => ({ __html: svg ? sanitizeSvg(svg) : "" }),
+        [svg],
     );
-    const dependencies = result?.dependencies;
-    const canShowDependencies = Boolean(dependencies?.length);
     useGraphSourceNodes(
         canvasRef,
-        result,
+        result?.sourceNodes,
+        svg,
         highlightedNodes,
         revealHighlightedNode,
     );
-    const {
-        layer,
-        selection,
-        setSelection,
-        toggleSelection,
-        toggleDependencies,
-        toggleDependenciesOnly,
-    } = useControlDependencies(dependencies, result?.renderId, canvasRef);
-    const focusedFunction = regions[Number(focusedRegion)]?.functionIndex;
-    const inFocusedRegion = (id: string) =>
-        focusedFunction === undefined ||
-        graphFunctionIndex(id) === focusedFunction;
-    const selectionInRegion = selection !== null && inFocusedRegion(selection);
-    const dependencyDisplay =
-        layer === "CFG"
-            ? "none"
-            : selectionInRegion
-              ? "selected"
-              : dependencies?.some(({ controller }) =>
-                      inFocusedRegion(controller),
-                  )
-                ? "all"
-                : "none";
-
-    const clearSelection = () => {
-        onSelectNode?.(null);
-        setSelection(null);
-    };
+    const focusedFunction = regions.find(
+        ({ id }) => id === focusedRegion,
+    )?.functionIndex;
 
     const activateTarget = (target: EventTarget | null) => {
-        if (target instanceof Element && target.closest("g.cdg-edge")) return;
-        const node = sourceNodeTarget(target);
-        const dependency = dependencyTarget(target, layer);
-        onSelectNode?.(node?.id ?? null);
-        if (dependency) toggleSelection(dependency.id);
-        else setSelection(null);
+        onSelectNode?.(sourceNodeTarget(target)?.id ?? null);
     };
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         setFocusedRegion("all");
         setHelpOpen(false);
+    }, [result?.renderId]);
 
+    useLayoutEffect(() => {
         const svg = canvasRef.current?.querySelector("svg");
         if (!svg) {
             originalViewBoxRef.current = "";
@@ -120,6 +90,7 @@ export function GraphView({
         const nextRegions = Array.from(
             svg.querySelectorAll<SVGGElement>("g.cluster"),
         ).map((cluster, index) => ({
+            id: regionId(cluster, index),
             functionIndex: graphFunctionIndex(cluster.id),
             label:
                 cluster.querySelector("text")?.textContent?.trim() ||
@@ -128,11 +99,11 @@ export function GraphView({
         setRegions(nextRegions);
     }, [cleanMarkup, result?.renderId]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const svg = canvasRef.current?.querySelector("svg");
-        for (const group of svg?.querySelectorAll(
-            "g.cluster, g.node, g.edge",
-        ) ?? []) {
+        if (!svg) return;
+        applyRegionViewBox(svg, focusedRegion, originalViewBoxRef.current);
+        for (const group of svg.querySelectorAll("g.cluster, g.node, g.edge")) {
             const owner = graphFunctionIndex(group.id);
             group.toggleAttribute(
                 "data-function-hidden",
@@ -141,41 +112,10 @@ export function GraphView({
                     owner !== focusedFunction,
             );
         }
-    }, [cleanMarkup, focusedFunction]);
+    }, [cleanMarkup, focusedFunction, focusedRegion]);
 
     const focusRegion = useCallback(
         (value: string) => {
-            const svg = canvasRef.current?.querySelector("svg");
-            if (!svg) return;
-
-            if (value === "all") {
-                const originalViewBox = originalViewBoxRef.current;
-                if (originalViewBox) {
-                    svg.setAttribute("viewBox", originalViewBox);
-                } else {
-                    svg.removeAttribute("viewBox");
-                }
-                setFocusedRegion("all");
-                fit();
-                return;
-            }
-
-            const index = Number(value);
-            const cluster =
-                svg.querySelectorAll<SVGGElement>("g.cluster")[index];
-            if (!cluster) return;
-
-            const bounds = boundsInRootCoordinates(svg, cluster);
-            const padding = Math.max(
-                12,
-                Math.min(bounds.width, bounds.height) * 0.08,
-            );
-            const width = bounds.width + padding * 2;
-            const height = bounds.height + padding * 2;
-            svg.setAttribute(
-                "viewBox",
-                `${bounds.x - padding} ${bounds.y - padding} ${width} ${height}`,
-            );
             setFocusedRegion(value);
             fit();
         },
@@ -191,7 +131,7 @@ export function GraphView({
                 svg.querySelectorAll<SVGGElement>("g.cluster"),
             )
                 .map((cluster, index) => ({
-                    index,
+                    region: regionId(cluster, index),
                     hidden: cluster.hasAttribute("data-function-hidden"),
                     bounds: cluster.getBoundingClientRect(),
                 }))
@@ -211,7 +151,7 @@ export function GraphView({
                         right.bounds.width * right.bounds.height,
                 )[0];
 
-            focusRegion(matchingRegion ? String(matchingRegion.index) : "all");
+            focusRegion(matchingRegion?.region ?? "all");
         },
         [focusRegion],
     );
@@ -268,33 +208,18 @@ export function GraphView({
             switch (event.key.toLowerCase()) {
                 case "enter":
                 case " ":
-                    if (
-                        dependencyTarget(event.target, layer) ||
-                        sourceNodeTarget(event.target)
-                    ) {
+                    if (sourceNodeTarget(event.target)) {
                         event.preventDefault();
                         activateTarget(event.target);
                     }
                     return;
                 case "escape":
-                    if (selectionInRegion || highlightedNodes?.size) {
+                    if (highlightedNodes?.size) {
                         event.preventDefault();
-                        clearSelection();
+                        onSelectNode?.(null);
                     } else if (focusedRegion !== "all") {
                         event.preventDefault();
                         focusRegion("all");
-                    }
-                    return;
-                case "d":
-                    if (canShowDependencies && !event.repeat) {
-                        event.preventDefault();
-                        if (
-                            event.target instanceof Element &&
-                            event.target.closest("g.cfg-edge")
-                        )
-                            viewportRef.current?.focus({ preventScroll: true });
-                        if (event.shiftKey) toggleDependenciesOnly();
-                        else toggleDependencies();
                     }
                     return;
                 case "f":
@@ -313,12 +238,9 @@ export function GraphView({
     return (
         <div className="graph-view" data-testid="analysis-graph">
             <GraphControls
-                regionLabels={regions.map(({ label }) => label)}
+                regions={regions}
                 focusedRegion={focusedRegion}
                 onFocusRegion={focusRegion}
-                layer={canShowDependencies ? layer : undefined}
-                onToggleDependencies={toggleDependencies}
-                onToggleDependenciesOnly={toggleDependenciesOnly}
                 helpOpen={helpOpen}
                 onHelpChange={setHelpOpen}
                 zoomPercent={Math.round(zoom * 100)}
@@ -337,10 +259,7 @@ export function GraphView({
                 onKeyDown={onViewportKeyDown}
                 onScroll={onScroll}
                 onPointerDown={(event) => {
-                    if (
-                        !dependencyTarget(event.target, layer) &&
-                        !sourceNodeTarget(event.target)
-                    ) {
+                    if (!sourceNodeTarget(event.target)) {
                         event.currentTarget.focus({ preventScroll: true });
                     }
                 }}
@@ -352,10 +271,6 @@ export function GraphView({
                 <div
                     ref={canvasRef}
                     className="graph-canvas"
-                    data-graph-layer={dependencies ? layer : undefined}
-                    data-dependency-display={
-                        dependencies ? dependencyDisplay : undefined
-                    }
                     style={{
                         width: `${zoom * 100}%`,
                         height: `${zoom * 100}%`,
@@ -365,6 +280,33 @@ export function GraphView({
             </div>
         </div>
     );
+}
+
+function applyRegionViewBox(
+    svg: SVGSVGElement,
+    region: string,
+    original: string,
+) {
+    if (region === "all") {
+        if (original) svg.setAttribute("viewBox", original);
+        else svg.removeAttribute("viewBox");
+        return;
+    }
+
+    const cluster = Array.from(
+        svg.querySelectorAll<SVGGElement>("g.cluster"),
+    ).find((element, index) => regionId(element, index) === region);
+    if (!cluster) return;
+    const bounds = boundsInRootCoordinates(svg, cluster);
+    const padding = Math.max(12, Math.min(bounds.width, bounds.height) * 0.08);
+    svg.setAttribute(
+        "viewBox",
+        `${bounds.x - padding} ${bounds.y - padding} ${bounds.width + padding * 2} ${bounds.height + padding * 2}`,
+    );
+}
+
+function regionId(cluster: SVGGElement, index: number) {
+    return graphFunctionIndex(cluster.id) ?? `region-${index}`;
 }
 
 function graphFunctionIndex(id: string | undefined) {

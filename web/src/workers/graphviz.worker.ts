@@ -37,7 +37,7 @@ self.onmessage = (ev: MessageEvent<WorkerRequest>) => {
         post({
             kind: "svg",
             renderId: msg.renderId,
-            ...layoutGraph(graphviz, msg.dot, msg.analysis),
+            ...layoutGraph(graphviz, msg.dot),
         });
     } catch (e) {
         post({

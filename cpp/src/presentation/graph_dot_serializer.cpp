@@ -153,7 +153,8 @@ static std::string valueName(cfg::CfgValueId Id) {
 
 [[nodiscard]] static dot::DotAttributes
 cfgNodeAttributes(const DotPalette &Palette, const cfg::CfgNode &Node,
-                  bool Reachable, const std::unordered_set<std::size_t> &Used) {
+                  bool Reachable, const std::unordered_set<std::size_t> &Used,
+                  std::optional<std::string_view> RootLabel = {}) {
   std::string Label;
   for (const auto &Name : Node.Labels)
     Label += Name + ":\n";
@@ -164,7 +165,7 @@ cfgNodeAttributes(const DotPalette &Palette, const cfg::CfgNode &Node,
       Label += "ref ";
     Label += valueName(*Node.Action->Result) + " = ";
   }
-  Label += Node.Display.Label;
+  Label += RootLabel.value_or(Node.Display.Label);
   dot::DotAttributes Attributes{{"label", std::move(Label)}};
   if (!Node.Display.Detail.empty())
     Attributes.push_back({"node_detail", Node.Display.Detail});
@@ -251,30 +252,29 @@ cfgEdgeAttributes(const cfg::CfgEdge &Edge, bool Reachable,
 
 [[nodiscard]] static dot::DotAttributes
 cdgEdgeAttributes(const cdg::CdgGraph::Edge &Edge, const DotPalette &Palette,
-                  std::size_t FunctionIndex, bool SharesCfgBranch) {
-  const bool Exceptional =
-      Edge.Payload.Kind == cdg::CdgEdgeKind::ExceptionalControl;
-  const std::string Id = edgeId("cdg", FunctionIndex, Edge.Id.value());
-  const std::string &Color = Exceptional
-                                 ? Palette.ExceptionalDependenceEdgeColor
-                                 : Palette.DependenceEdgeColor;
+                  std::size_t FunctionIndex) {
+  const auto &Payload = Edge.Payload;
+  const bool Repetition = Payload.Kind == cdg::CdgEdgeKind::LoopRepetition;
+  const auto Id = edgeId("cdg", FunctionIndex, Edge.Id.value());
   dot::DotAttributes Attributes{
-      {"label", Edge.Payload.Label.value_or(std::string(
-                    cfg::toString(Edge.Payload.ControllingBranch)))},
-      {"class", Exceptional ? "cdg-edge exceptional-control" : "cdg-edge"},
+      {"class", "cdg-edge"},
       {"id", Id},
-      {"key", Id},
-      {"cfgbranch",
-       edgeId("cfg", FunctionIndex, Edge.Payload.CfgOrigin.value())},
-      {"constraint", "false"},
-      {"color", Color},
-      {"fontcolor", Color},
+      {"cdgrole", std::string(cdg::toString(Payload.Kind))},
+      {"color", Palette.DependenceEdgeColor},
+      {"fontcolor", Palette.DependenceEdgeColor},
       {"penwidth", "1.5"},
   };
-  if (SharesCfgBranch)
-    Attributes.push_back({"sharedcfg", "true"});
-  if (Exceptional)
-    Attributes.push_back({"style", "dotted"});
+  if (Payload.Outcome && (Payload.Label || Payload.CfgOrigin))
+    Attributes.push_back({"label", Payload.Label.value_or(std::string(
+                                       cfg::toString(*Payload.Outcome)))});
+  if (Payload.CfgOrigin)
+    Attributes.push_back({"cfgbranch", edgeId("cfg", FunctionIndex,
+                                              Payload.CfgOrigin->value())});
+  if (Repetition) {
+    Attributes.push_back({"constraint", "false"});
+    Attributes.push_back({"label", "repeat"});
+    Attributes.push_back({"style", "dashed"});
+  }
   return Attributes;
 }
 
@@ -304,20 +304,26 @@ static void writeDefaults(dot::DotWriter &Writer, const DotPalette &Palette) {
                                  {"fontcolor", Palette.MutedTextColor}});
 }
 
-static void writeFunctionGraph(dot::DotWriter &Writer,
-                               const DotPalette &Palette,
-                               const ast::FunctionAstGraph &FunctionGraph,
-                               std::size_t FunctionIndex) {
+static void beginFunctionCluster(dot::DotWriter &Writer,
+                                 const DotPalette &Palette,
+                                 const source::FunctionInfo &Function,
+                                 std::size_t FunctionIndex) {
   Writer.beginSubgraph(clusterId(FunctionIndex));
   Writer.writeAttribute("id", clusterId(FunctionIndex));
-  const source::FunctionInfo &Function = FunctionGraph.function();
   Writer.writeAttribute("label",
                         Function.QualifiedName + " : " + Function.Signature);
   Writer.writeAttribute("color", Palette.BorderColor);
   Writer.writeAttribute("fontcolor", Palette.MutedTextColor);
   Writer.writeAttribute("style", "rounded");
   Writer.writeAttribute("margin", "12");
+}
 
+static void writeFunctionGraph(dot::DotWriter &Writer,
+                               const DotPalette &Palette,
+                               const ast::FunctionAstGraph &FunctionGraph,
+                               std::size_t FunctionIndex) {
+  beginFunctionCluster(Writer, Palette, FunctionGraph.function(),
+                       FunctionIndex);
   const ast::AstGraph &Graph = FunctionGraph.graph();
   for (const ast::AstGraph::Node &Node : Graph.nodes()) {
     const std::string Id = nodeId(FunctionIndex, Node.Id);
@@ -342,21 +348,12 @@ static void writeFunctionGraph(dot::DotWriter &Writer,
   Writer.endSubgraph();
 }
 
-static void
-writeFunctionGraph(dot::DotWriter &Writer, const DotPalette &Palette,
-                   const cfg::FunctionCfgGraph &FunctionGraph,
-                   std::size_t FunctionIndex,
-                   const cdg::FunctionCdgGraph *Dependencies = nullptr) {
-  Writer.beginSubgraph(clusterId(FunctionIndex));
-  Writer.writeAttribute("id", clusterId(FunctionIndex));
-  const source::FunctionInfo &Function = FunctionGraph.function();
-  Writer.writeAttribute("label",
-                        Function.QualifiedName + " : " + Function.Signature);
-  Writer.writeAttribute("color", Palette.BorderColor);
-  Writer.writeAttribute("fontcolor", Palette.MutedTextColor);
-  Writer.writeAttribute("style", "rounded");
-  Writer.writeAttribute("margin", "12");
-
+static void writeFunctionGraph(dot::DotWriter &Writer,
+                               const DotPalette &Palette,
+                               const cfg::FunctionCfgGraph &FunctionGraph,
+                               std::size_t FunctionIndex) {
+  beginFunctionCluster(Writer, Palette, FunctionGraph.function(),
+                       FunctionIndex);
   const cfg::CfgGraph &Graph = FunctionGraph.graph();
   const auto Used = usedValues(Graph);
   const std::vector<bool> Reachable = cfg::computeReachableNodes(FunctionGraph);
@@ -367,44 +364,52 @@ writeFunctionGraph(dot::DotWriter &Writer, const DotPalette &Palette,
     addNodeSourceAttributes(Attributes, Id, Node.Payload.Metadata.Source);
     Writer.writeNode(Id, Attributes);
   }
-
   for (const cfg::CfgGraph::Edge &Edge : Graph.edges()) {
     dot::DotAttributes Attributes = cfgEdgeAttributes(
         Edge.Payload, Reachable[Edge.Source.value()], Palette);
-    if (Dependencies)
-      Attributes.push_back(
-          {"class", Edge.Payload.Kind == cfg::CfgEdgeKind::ExceptionBranch
-                        ? "cfg-edge exceptional-flow"
-                        : "cfg-edge"});
     Attributes.push_back({"id", edgeId("cfg", FunctionIndex, Edge.Id.value())});
     Writer.writeEdge(nodeId(FunctionIndex, Edge.Source),
                      nodeId(FunctionIndex, Edge.Target), Attributes);
   }
+  Writer.endSubgraph();
+}
 
-  if (Dependencies) {
-    const cdg::CdgGraph &DependenceGraph = Dependencies->graph();
-    for (const cdg::CdgGraph::Edge &Edge : DependenceGraph.edges()) {
-      const auto Source =
-          DependenceGraph.node(Edge.Source).Payload.Metadata.CfgOrigin;
-      const auto Target =
-          DependenceGraph.node(Edge.Target).Payload.Metadata.CfgOrigin;
-      const cfg::CfgEdgeId Branch = Edge.Payload.CfgOrigin;
-      const bool SharesCfgBranch = Branch.value() < Graph.edgeCount() &&
-                                   Graph.edge(Branch).Source == Source &&
-                                   Graph.edge(Branch).Target == Target;
-      Writer.writeEdge(
-          nodeId(FunctionIndex, Source), nodeId(FunctionIndex, Target),
-          cdgEdgeAttributes(Edge, Palette, FunctionIndex, SharesCfgBranch));
-    }
+static void writeFunctionCdg(dot::DotWriter &Writer, const DotPalette &Palette,
+                             const cfg::FunctionCfgGraph &Cfg,
+                             const cdg::FunctionCdgGraph &Cdg,
+                             std::size_t FunctionIndex) {
+  beginFunctionCluster(Writer, Palette, Cdg.function(), FunctionIndex);
+  const auto &Graph = Cdg.graph();
+  const auto Used = usedValues(Cfg.graph());
+  for (const auto &Node : Graph.nodes()) {
+    if (Node.Payload.Kind == cdg::CdgNodeKind::Exit)
+      continue;
+    const auto &Metadata = Node.Payload.Metadata;
+    const auto Id = nodeId(FunctionIndex, Metadata.CfgOrigin);
+    // The originating CFG supplies typed value labels and source annotations.
+    const auto &Origin = Cfg.graph().node(Metadata.CfgOrigin).Payload;
+    std::optional<std::string_view> RootLabel;
+    if (Node.Id == Cdg.entry())
+      RootLabel = Cdg.function().QualifiedName;
+    auto Attributes = cfgNodeAttributes(
+        Palette, Origin, Metadata.ReachableFromEntry, Used, RootLabel);
+    addNodeSourceAttributes(Attributes, Id, Metadata.Source);
+    Writer.writeNode(Id, Attributes);
   }
-
+  for (const auto &Edge : Graph.edges()) {
+    const auto Source = Graph.node(Edge.Source).Payload.Metadata.CfgOrigin;
+    const auto Target = Graph.node(Edge.Target).Payload.Metadata.CfgOrigin;
+    Writer.writeEdge(nodeId(FunctionIndex, Source),
+                     nodeId(FunctionIndex, Target),
+                     cdgEdgeAttributes(Edge, Palette, FunctionIndex));
+  }
   Writer.endSubgraph();
 }
 
 DotPalette makeDarkDotPalette() {
   return DotPalette{
       "transparent", "#F3F4F6", "#D4D4D4", "#4B5563", "#6B7280",
-      "#1E3A5F",     "#1F4D3A", "#4A3B16", "#7DD3FC", "#C4B5FD",
+      "#1E3A5F",     "#1F4D3A", "#4A3B16", "#7DD3FC",
   };
 }
 
@@ -444,16 +449,34 @@ bool GraphDotSerializer::writeCdg(
   if (CfgGraphs.size() != CdgGraphs.size())
     return false;
   for (std::size_t Index = 0; Index < CfgGraphs.size(); ++Index)
-    if (CfgGraphs[Index].function().Id != CdgGraphs[Index].function().Id)
+    if (CfgGraphs[Index].function().Id != CdgGraphs[Index].function().Id ||
+        CfgGraphs[Index].graph().nodeCount() !=
+            CdgGraphs[Index].graph().nodeCount())
       return false;
 
   dot::DotWriter Writer(Output, "CDG");
   writeDefaults(Writer, Palette);
-  Writer.writeAttribute("class", "layered-cdg");
+  Writer.writeAttribute("ranksep", "0.65 equally");
+  Writer.writeAttribute("outputorder", "edgesfirst");
+  if (CdgGraphs.size() > 1)
+    Writer.writeAttribute("newrank", "true");
 
-  for (std::size_t Index = 0; Index < CfgGraphs.size(); ++Index)
-    writeFunctionGraph(Writer, Palette, CfgGraphs[Index], Index,
-                       &CdgGraphs[Index]);
+  for (std::size_t Index = 0; Index < CdgGraphs.size(); ++Index)
+    writeFunctionCdg(Writer, Palette, CfgGraphs[Index], CdgGraphs[Index],
+                     Index);
+
+  if (CdgGraphs.size() > 1) {
+    // Rank the roots together and order them without packing away edge labels.
+    Writer.beginSubgraph("function_roots");
+    Writer.writeAttribute("rank", "same");
+    for (std::size_t Index = 0; Index < CfgGraphs.size(); ++Index)
+      Writer.writeNode(nodeId(Index, CfgGraphs[Index].entry()));
+    Writer.endSubgraph();
+    for (std::size_t Index = 1; Index < CfgGraphs.size(); ++Index)
+      Writer.writeEdge(nodeId(Index - 1, CfgGraphs[Index - 1].entry()),
+                       nodeId(Index, CfgGraphs[Index].entry()),
+                       {{"style", "invis"}});
+  }
 
   Writer.finish();
   return Writer.good();

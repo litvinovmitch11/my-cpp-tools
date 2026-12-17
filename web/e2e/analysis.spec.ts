@@ -217,158 +217,47 @@ test("switches between graph kinds without retaining the old graph", async ({
     await expect(page.getByText("AST graph")).toBeVisible();
 });
 
-test("toggles and inspects dependencies without rebuilding or moving the focused CFG", async ({
+test("builds CDG separately and aligns functions in a row", async ({
     page,
 }) => {
     await page.goto("/");
     await setEditorCode(
         page,
-        "int choose(int value) { if (value > 0) return 1; return 0; } int zero() { return 0; }",
+        "int first(int n) { if (n) return 1; return 0; } int second() { return 2; }",
     );
-
-    const analysis = page.getByTestId("analysis-graph");
-    const svg = analysis.locator("svg");
-    const nodePositions = () =>
-        svg.locator("g.node").evaluateAll((nodes) =>
-            nodes
-                .map((node) => {
-                    const text = node.querySelector("text");
-                    return [
-                        node.querySelector("title")?.textContent,
-                        text?.getAttribute("x"),
-                        text?.getAttribute("y"),
-                    ];
-                })
-                .sort(),
-        );
-
-    await page.getByRole("radio", { name: "CFG" }).check();
     await page.getByRole("button", { name: "Build", exact: true }).click();
-    await expect(svg.locator("g.cluster")).toHaveCount(2);
-    const cfgPositions = await nodePositions();
-    const cfgViewBox = await svg.getAttribute("viewBox");
+    const graph = page.getByTestId("analysis-graph");
+    await expect(graph.locator('[id^="cfg_"]').first()).toBeVisible();
 
-    const dependencies = analysis.getByRole("button", {
-        name: "Dependencies",
-        exact: true,
-    });
-    await expect(dependencies).toHaveAttribute("aria-pressed", "false");
-    const dependencyEdges = svg.locator("g.cdg-edge");
-    await expect(dependencyEdges.first()).toBeHidden();
-    await expect(svg.locator("g.cfg-edge").first()).toHaveCSS("opacity", "1");
-
-    const focus = analysis.getByRole("combobox", {
-        name: "Focused function graph",
-    });
-    await focus.selectOption("0");
-    const focusedViewBox = await svg.getAttribute("viewBox");
-    expect(focusedViewBox).not.toBe(cfgViewBox);
-    await svg.evaluate((element) =>
-        element.setAttribute("data-existing-graph", "true"),
+    await page.getByRole("radio", { name: "CDG", exact: true }).check();
+    await expect(page.getByText("CDG graph")).toBeVisible();
+    await expect(graph).toHaveCount(0);
+    const request = page.waitForRequest(
+        (request) =>
+            request.method() === "POST" &&
+            new URL(request.url()).pathname === "/api/v1/cdg",
     );
-    const analysisRequests: string[] = [];
-    page.on("request", (request) => {
-        if (request.method() === "POST" && request.url().includes("/api/v1/")) {
-            analysisRequests.push(request.url());
-        }
-    });
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    await request;
 
-    const viewport = analysis.getByTestId("graph-viewport");
-    await viewport.click({ position: { x: 3, y: 3 } });
-    await expect(viewport).toBeFocused();
-    await page.keyboard.press("d");
-    await expect(dependencies).toHaveAttribute("aria-pressed", "true");
-    const visibleDependencies = svg.locator(
-        "g.cdg-edge:visible, g.cfg-edge[data-shared-branch]:visible",
-    );
-    await expect(visibleDependencies.first()).toBeVisible();
-    await expect(visibleDependencies).toHaveCount(2);
-
-    const branch = svg.getByRole("button", {
-        name: "Show dependent nodes: true",
-        exact: true,
-    });
-    const hitPosition = await branch
-        .locator(".dependency-hit-area")
-        .evaluate((element) => {
-            const path = element as SVGPathElement;
-            const matrix = path.getScreenCTM()!;
-            const middle = path.getTotalLength() / 2;
-            const point = path.getPointAtLength(middle).matrixTransform(matrix);
-            const next = path
-                .getPointAtLength(middle + 1)
-                .matrixTransform(matrix);
-            const dx = next.x - point.x;
-            const dy = next.y - point.y;
-            const length = Math.hypot(dx, dy);
-            return {
-                x: point.x - (3 * dy) / length,
-                y: point.y + (3 * dx) / length,
-            };
-        });
-    await page.mouse.click(hitPosition.x, hitPosition.y);
-    await expect(branch).toHaveAttribute("aria-pressed", "true");
-
-    const selectedBranches = svg.locator(
-        "g.cfg-edge[data-shared-branch].dependency-related:visible",
-    );
-    await expect(selectedBranches).toHaveCount(1);
+    const svg = graph.locator("svg");
+    await expect(svg.locator("#f0_n0 text")).toHaveText("first");
+    await expect(svg.locator("#f1_n0 text")).toHaveText("second");
     await expect(
-        svg.locator("g.cfg-edge[data-shared-branch]:not(.dependency-related)"),
-    ).toHaveCSS("opacity", "0.42");
-    await viewport.click({ position: { x: 3, y: 3 } });
-    await expect(branch).toHaveAttribute("aria-pressed", "false");
-    await expect(selectedBranches).toHaveCount(0);
-    await expect(branch).toHaveCSS("opacity", "1");
-    await page.keyboard.press("Equal");
-    const zoom = analysis.getByRole("status", { name: "Graph zoom" });
-    await expect(zoom).toHaveText("125%");
-
-    const only = analysis.getByRole("button", { name: "CDG only" });
-    await only.click();
-    await expect(only).toHaveAttribute("aria-pressed", "true");
-    await expect(svg.locator("g.cfg-edge").first()).toBeHidden();
-    await expect(dependencyEdges.first()).toBeVisible();
-    await expect(zoom).toHaveText("125%");
-    await only.click();
-    await expect(dependencies).toHaveAttribute("aria-pressed", "true");
-    await dependencies.click();
-    await expect(dependencies).toHaveAttribute("aria-pressed", "false");
-    await expect(svg.locator("g.cfg-edge").first()).toBeVisible();
-    await expect(dependencyEdges.first()).toBeHidden();
-    await expect(zoom).toHaveText("125%");
-
-    await viewport.press("f");
-    await expect(zoom).toHaveText("100%");
-    await expect(svg).toHaveAttribute("viewBox", focusedViewBox!);
-    await expect(svg).toHaveAttribute("data-existing-graph", "true");
-    await expect(focus).toHaveValue("0");
-    expect(await nodePositions()).toEqual(cfgPositions);
-    expect(analysisRequests).toEqual([]);
-
-    await page.setViewportSize({ width: 620, height: 600 });
-    const zoomControls = analysis.getByRole("group", { name: "Zoom controls" });
-    for (const name of ["Zoom out", "Zoom in", "Fit"]) {
-        const bounds = await zoomControls
-            .getByRole("button", { name })
-            .boundingBox();
-        const group = await zoomControls.boundingBox();
-        expect(bounds?.y).toBe(group?.y);
-        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(620);
-    }
-    const help = analysis.getByRole("button", { name: "Keyboard shortcuts" });
-    await viewport.press("Shift+Slash");
-    await expect(
-        analysis.getByText("Toggle dependencies", { exact: true }),
+        svg.locator("g.cdg-edge > text").filter({ hasText: /^true$/ }),
     ).toBeVisible();
-    await help.press("Escape");
+    await expect(svg.locator('[id^="cfg_"]')).toHaveCount(0);
     await expect(
-        analysis.getByText("Toggle dependencies", { exact: true }),
-    ).toBeHidden();
-    await help.click();
-    await viewport.click({ position: { x: 3, y: 3 } });
-    await expect(help).toHaveAttribute("aria-expanded", "false");
-    await expect(viewport).toBeFocused();
+        graph.getByRole("button", { name: "Dependencies", exact: true }),
+    ).toHaveCount(0);
+    const titles = svg.locator("g.cluster > text");
+    await expect(titles).toHaveCount(2);
+    expect(await titles.nth(0).getAttribute("y")).toBe(
+        await titles.nth(1).getAttribute("y"),
+    );
+    expect(Number(await titles.nth(0).getAttribute("x"))).toBeLessThan(
+        Number(await titles.nth(1).getAttribute("x")),
+    );
 });
 
 test("fits the complete range-for graph on build and lets the user zoom in", async ({
@@ -382,7 +271,7 @@ test("fits the complete range-for graph on build and lets the user zoom in", asy
         page.waitForRequest(
             (request) =>
                 request.method() === "POST" &&
-                new URL(request.url()).pathname === "/api/v1/cdg",
+                new URL(request.url()).pathname === "/api/v1/cfg",
         ),
         page.getByRole("button", { name: "Build", exact: true }).click(),
     ]);
@@ -393,7 +282,7 @@ test("fits the complete range-for graph on build and lets the user zoom in", asy
     const binding = graph.getByText(/^const int Value = \*%begin\d+$/);
     await expect(binding).toHaveCount(2);
     await expect(
-        graph.locator("g.cfg-edge").getByText("throws", { exact: true }),
+        graph.locator("g.edge").getByText("throws", { exact: true }),
     ).toHaveCount(5);
     const scrolls = () =>
         viewport.evaluate((pane) => pane.scrollHeight > pane.clientHeight);
@@ -415,126 +304,71 @@ test("fits the complete range-for graph on build and lets the user zoom in", asy
     await expect.poll(scrolls).toBe(false);
 });
 
-test("draws each shared branch once when showing both layers", async ({
+test("shows the lecture CDG by levels and keeps source navigation", async ({
     page,
 }) => {
     await page.goto("/");
     await page
         .getByRole("combobox", { name: "Load example" })
-        .selectOption("branches");
-    await page.getByRole("radio", { name: "CFG" }).check();
-    await page.getByRole("button", { name: "Build", exact: true }).click();
-
-    const graph = page.getByTestId("analysis-graph");
-    await graph
-        .getByRole("button", { name: "Dependencies", exact: true })
-        .click();
-    const ternary = graph
-        .locator("g.node")
-        .filter({
-            has: page.getByText("Ready", { exact: true }),
-        })
-        .nth(1);
-    await expect(ternary.locator("title")).toHaveText(
-        "Ready (ImplicitCastExpr)",
-    );
-    await ternary.press("Enter");
-
-    const sharedBranches = graph.locator(
-        ".cfg-edge[data-shared-branch].dependency-related:visible",
-    );
-    const dependencies = graph.locator(".cdg-edge.dependency-related:visible");
-    await expect(sharedBranches).toHaveCount(2);
-    await expect(dependencies).toHaveCount(0);
-    const titles = await sharedBranches.locator("title").allTextContents();
-    expect(titles.sort()).toEqual([
-        "CFG + CDG · Ready → false",
-        "CFG + CDG · Right == 0 → false",
-    ]);
-
-    await toggleDependenciesOnly(page);
-    await expect(sharedBranches).toHaveCount(0);
-    await expect(dependencies).toHaveCount(2);
-});
-
-test("keeps the exception path subdued while highlighting five catch dependencies", async ({
-    page,
-}) => {
-    await page.goto("/");
-    await page
-        .getByRole("combobox", { name: "Load example" })
-        .selectOption("range_for");
-    await page.getByRole("radio", { name: "CFG" }).check();
-    await page.getByRole("button", { name: "Build", exact: true }).click();
-    const graph = page.getByTestId("analysis-graph");
-    await graph
-        .getByRole("combobox", { name: "Focused function graph" })
-        .selectOption({ label: "sumThrowingRange : int (ThrowingRange &)" });
-    await expect(graph.locator("#cluster_0")).toBeHidden();
-    await expect(graph.locator("#cluster_1")).toBeVisible();
-    const catchReturn = graph.getByRole("button", {
-        name: "return -1",
-        exact: true,
-    });
-    await graph
-        .getByRole("button", { name: "Dependencies", exact: true })
-        .click();
-    await catchReturn.press("Enter");
-
-    await expect(
-        graph.locator(
-            ".cdg-edge.exceptional-control.dependency-related:visible",
-        ),
-    ).toHaveCount(5);
-    const exceptionFlow = graph.locator(".cfg-edge:visible").filter({
-        has: page.getByText("throws", { exact: true }),
-    });
-    await expect(exceptionFlow).toHaveCount(5);
-    await expect(exceptionFlow.first()).toHaveCSS("opacity", "0.42");
-    await expect(
-        graph.getByText("exception dispatch", { exact: true }),
-    ).toBeVisible();
-});
-
-test("shows one shared exceptional arrow in Both and keeps direct throws in CFG", async ({
-    page,
-}) => {
-    await page.goto("/");
-    await page
-        .getByRole("combobox", { name: "Load example" })
-        .selectOption("exceptions_and_labels");
-    await page.getByRole("radio", { name: "CFG" }).check();
+        .selectOption("cdg_hierarchy");
+    await page.getByRole("radio", { name: "CDG", exact: true }).check();
     await page.getByRole("button", { name: "Build", exact: true }).click();
 
     const graph = page.getByTestId("analysis-graph");
     const focus = graph.getByRole("combobox", {
         name: "Focused function graph",
     });
-    await focus.selectOption({ label: "parseOrDefault : int (int)" });
+    await focus.selectOption("0");
+    const svg = graph.locator("svg");
+    const rank = async (id: string) =>
+        Number(await svg.locator(`#${id} text`).getAttribute("y"));
+    await expect(svg.locator("#f0_n0 text")).toHaveText("fib");
+    await expect(svg.locator("#f0_n1")).toHaveCount(0);
+    await expect(svg.locator('[id^="cfg_"]')).toHaveCount(0);
+    await expect(focus).toHaveValue("0");
+    expect(await rank("f0_n9")).toBe(await rank("f0_n14"));
+    expect(await rank("f0_n11")).toBeGreaterThan(await rank("f0_n9"));
+    await graph.getByRole("button", { name: "return c", exact: true }).click();
+    await expect.poll(() => highlightedSource(page)).toBe("return c");
+});
+
+test("keeps throw paths in the CFG and puts handlers below dispatch in the CDG", async ({
+    page,
+}) => {
+    await page.goto("/");
+    await page
+        .getByRole("combobox", { name: "Load example" })
+        .selectOption("range_for");
+    const graph = page.getByTestId("analysis-graph");
+    const focus = graph.getByRole("combobox", {
+        name: "Focused function graph",
+    });
+    const catchFunction = { label: "sumThrowingRange : int (ThrowingRange &)" };
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    await focus.selectOption(catchFunction);
+    const flow = graph.locator("g.edge:visible").filter({
+        has: page.getByText("throws", { exact: true }),
+    });
+    await expect(flow).toHaveCount(5);
+
+    await page.getByRole("radio", { name: "CDG", exact: true }).check();
+    await page.getByRole("button", { name: "Build", exact: true }).click();
+    await focus.selectOption(catchFunction);
+    await expect(graph.locator('[id^="cfg_"]')).toHaveCount(0);
+    const svg = graph.locator("svg");
+    const dispatch = svg.locator("#f1_n6 text");
+    const handler = svg.locator("#f1_n3 text");
+    await expect(dispatch).toHaveText("exception dispatch");
+    await expect(handler).toHaveText("return -1");
+    await expect(svg.locator("#cdg_f1_e1 title")).toHaveText("f1_n6->f1_n3");
+    await expect(svg.locator("#cdg_f1_e1 text")).toHaveText("catch ...");
+    expect(Number(await handler.getAttribute("y"))).toBeGreaterThan(
+        Number(await dispatch.getAttribute("y")),
+    );
     await graph
-        .getByRole("button", { name: "Dependencies", exact: true })
-        .click();
-    const sharedFlow = graph
-        .locator('g.exceptional-flow[data-shared-branch="exceptional"]:visible')
-        .filter({ has: page.getByText("throws", { exact: true }) });
-    const sharedDependence = graph
-        .locator("g.exceptional-control[data-shared-dependence]:visible")
-        .filter({ has: page.getByText("throws", { exact: true }) });
-    await expect(sharedFlow).toHaveCount(1);
-    await expect(sharedFlow.locator("title")).toHaveText(/^CFG \+ CDG/);
-    await expect(sharedDependence).toHaveCount(0);
-
-    await toggleDependenciesOnly(page);
-    await expect(sharedFlow).toHaveCount(0);
-    await expect(sharedDependence).toHaveCount(1);
-
-    await focus.selectOption({ label: "firstMatchingHandler : int (void)" });
-    await expect(graph.locator("g.exceptional-control:visible")).toHaveCount(0);
-    await toggleDependenciesOnly(page);
-    const directThrow = graph.locator("g.exceptional-flow:visible");
-    await expect(directThrow).toHaveCount(1);
-    await expect(directThrow).toContainText("catch const int &");
-    await expect(directThrow).toHaveCSS("opacity", "1");
+        .getByRole("button", { name: "return -1", exact: true })
+        .press("Enter");
+    await expect.poll(() => highlightedSource(page)).toBe("return -1");
 });
 
 for (const kind of ["AST", "CFG"] as const) {
@@ -555,10 +389,6 @@ for (const kind of ["AST", "CFG"] as const) {
                 has: page.getByText(label, { exact: true }),
             });
         const returnNode = node(kind === "AST" ? "ReturnStmt" : "return 42");
-        if (kind === "CFG")
-            await graph
-                .getByRole("button", { name: "Dependencies", exact: true })
-                .click();
         const highlight = page.locator(".source-range-highlight");
         await returnNode.click();
         await expect(returnNode).toHaveClass(/source-related/);
@@ -569,15 +399,6 @@ for (const kind of ["AST", "CFG"] as const) {
                     .filter(Boolean),
             )
             .toEqual(["return", "42"]);
-        if (kind === "CFG")
-            await expect(
-                graph
-                    .locator(
-                        ".cdg-edge.dependency-related:visible, .cfg-edge[data-shared-branch].dependency-related:visible",
-                    )
-                    .first(),
-            ).toBeVisible();
-
         if (kind !== "AST") {
             const entry = node("Entry");
             await entry.click();
@@ -637,7 +458,7 @@ for (const example of [
     "switch_and_goto",
     "templates_and_methods",
 ]) {
-    test(`loads and explores ${example} in AST and both flow graph views`, async ({
+    test(`loads and explores ${example} in AST, CFG, and CDG`, async ({
         page,
     }) => {
         const code = readFileSync(
@@ -653,13 +474,13 @@ for (const example of [
         const graph = page.getByTestId("analysis-graph");
         await expect(graph).toHaveCount(0);
 
-        for (const kind of ["AST", "CFG"] as const) {
+        for (const kind of ["AST", "CFG", "CDG"] as const) {
             await page.getByRole("radio", { name: kind }).check();
             const request = page.waitForRequest(
                 (request) =>
                     request.method() === "POST" &&
                     new URL(request.url()).pathname ===
-                        (kind === "AST" ? "/api/v1/ast" : "/api/v1/cdg"),
+                        `/api/v1/${kind.toLowerCase()}`,
             );
             await page
                 .getByRole("button", { name: "Build", exact: true })
@@ -668,14 +489,9 @@ for (const example of [
             await expect(examples).toHaveValue(example);
             const svg = graph.locator("svg");
             await expect(svg).toBeVisible();
-            if (
-                kind === "CFG" &&
-                (await graph
-                    .getByRole("button", { name: "Dependencies", exact: true })
-                    .count())
-            ) {
-                await toggleDependenciesOnly(page);
+            if (kind === "CDG") {
                 await expect(svg.locator("g.cdg-edge").first()).toBeVisible();
+                await expect(svg.locator('[id^="cfg_"]')).toHaveCount(0);
             }
             const mappedNode = svg.locator("g.node[data-source-range]").first();
             await expect(mappedNode).toBeVisible();
@@ -708,8 +524,9 @@ test("keeps the example name after edits and restores its original source", asyn
     const editor = page.getByTestId("source-editor").locator(".monaco-editor");
     await editor.click();
     await page.keyboard.press("Control+End");
-    await page.keyboard.type("// df");
-    await expect(editor).toContainText("// df");
+    const edit = "// release test";
+    await page.keyboard.insertText(edit);
+    await expect(editor).toContainText(edit);
     await expect(examples.locator("option:checked")).toHaveText(
         "Branches (edited)",
     );
@@ -722,7 +539,7 @@ test("keeps the example name after edits and restores its original source", asyn
     );
 
     await page.getByRole("button", { name: "Reset example" }).click();
-    await expect(editor).not.toContainText("// df");
+    await expect(editor).not.toContainText(edit);
     await expect(examples.locator("option:checked")).toHaveText("Branches");
     await expect(page.getByTestId("analysis-graph")).toHaveCount(0);
 });
@@ -991,6 +808,13 @@ test("scrolls and resizes long diagnostics", async ({ page }) => {
     ).toHaveText("14px");
 });
 
+async function highlightedSource(page: Page) {
+    const tokens = await page
+        .locator(".source-range-highlight")
+        .allTextContents();
+    return tokens.join("").replace(/\s+/g, " ").trim();
+}
+
 async function setEditorCode(page: Page, code: string) {
     const editor = page.getByTestId("source-editor").locator(".monaco-editor");
     await expect(editor).toBeVisible();
@@ -1005,8 +829,4 @@ async function setEditorCode(page: Page, code: string) {
     await editor.click();
     await page.keyboard.press("Control+A");
     await page.keyboard.press("Control+V");
-}
-
-async function toggleDependenciesOnly(page: Page) {
-    await page.getByTestId("graph-viewport").press("Shift+D");
 }

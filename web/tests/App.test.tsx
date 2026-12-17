@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
     restart: vi.fn(),
     selectKind: vi.fn(),
     state: {
-        kind: "cfg" as "ast" | "cfg",
+        kind: "cfg" as "ast" | "cfg" | "cdg",
         status: "ready" as
             | "initializing"
             | "ready"
@@ -76,13 +76,17 @@ describe("App", () => {
         expect(mocks.build).not.toHaveBeenCalled();
     });
 
-    it("uses CFG labels for the selected analysis", () => {
-        mocks.state.kind = "cfg";
+    it.each(["cfg", "cdg"] as const)("uses matching labels for %s", (kind) => {
+        mocks.state.kind = kind;
+        const label = kind.toUpperCase();
         render(<App />);
 
         expect(screen.getByRole("button", { name: "Build" })).toBeTruthy();
-        expect(screen.getByText("CFG graph")).toBeTruthy();
-        expect(screen.getByText("Select Build to view the CFG")).toBeTruthy();
+        expect(screen.getByRole("radio", { name: label })).toBeTruthy();
+        expect(screen.getByText(`${label} graph`)).toBeTruthy();
+        expect(
+            screen.getByText(`Select Build to view the ${label}`),
+        ).toBeTruthy();
     });
 
     it("builds the edited source from the button and keyboard shortcut", () => {

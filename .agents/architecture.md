@@ -29,16 +29,13 @@ Analysis semantics must not migrate into Go or the browser.
 
 ## Current milestone
 
-The browser exposes AST, CFG, and CDG through one analysis selector and rendering
-pipeline:
+The native CDG builds a function-rooted branch hierarchy with
+separate repetition edges. The canonical rules and reference graphs live
+in [the CDG contract](../docs/cdg-model.md). The tools share a rendering
+pipeline.
 
 ```text
-C++ source + AST/CFG/CDG selection
-    -> Go API
-    -> AstPrinter, CfgPrinter, or CdgPrinter
-    -> DOT
-    -> Graphviz Web Worker
-    -> sanitized SVG
+C++ source -> Go API -> native tool -> DOT -> Graphviz Web Worker -> sanitized SVG
 ```
 
 The project-owned CDG is also exposed by the backend:
@@ -47,9 +44,10 @@ The project-owned CDG is also exposed by the backend:
 POST /api/v1/cdg -> bounded Go runner -> CdgPrinter -> DOT
 ```
 
-The native CDG model, strong post-dominator relation, CFG-to-CDG builder, and
-deterministic DOT presentation are exposed through the same product path. The
-API, process, resource, and error contracts are recorded in
+C++ owns the hierarchy and its relation to the CFG. The browser exposes
+separate AST, CFG, and CDG views. CDG uses hierarchy levels and aligns
+function clusters in source order. The API, process, resource, and error
+contracts are recorded in
 [`backend-contracts.md`](backend-contracts.md), and the browser lifecycle
 contract is recorded in
 [`web-contracts.md`](web-contracts.md).
@@ -64,7 +62,7 @@ Compiler-independent native modules:
 | `source` | function identity and byte ranges | standard library |
 | `ast` | owning AST domain and validation | `graph`, `source` |
 | `cfg` | owning CFG and AST-to-CFG transformation | `ast`, `graph`, `source` |
-| `cdg` | owning CDG, post-dominators, and CFG-to-CDG transformation | `cfg` |
+| `cdg` | owning branch hierarchy and loop repetition derived from the CFG | `cfg` |
 | `dot` | safe DOT syntax writer | standard library |
 | `presentation` | visual policy and AST/CFG/CDG serialization | domain models, `dot` |
 
@@ -148,7 +146,6 @@ dispatch unless a concrete need proves simpler local helpers insufficient.
 
 ## Planned stages
 
-1. Refine CDG presentation and interaction without changing the native
-   semantic contract implicitly.
-2. Consider public deployment only after explicit process, filesystem, memory,
+1. Finish repository cleanup and validate the local release.
+2. Consider public deployment after explicit process, filesystem, memory,
    CPU, and concurrency isolation is designed.
