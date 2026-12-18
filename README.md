@@ -51,7 +51,7 @@ per-layer guarantees and their test evidence.
 
 - CMake 3.28.3 or newer
 - LLVM and Clang 22 with development packages (the reference toolchain)
-- Go 1.27.4 or newer
+- Go 1.27.5 or newer
 - Node.js 24.15.0 or later in the 24.x line, or Node.js 26 or newer
 - Bash, `make`, and `rg` (ripgrep)
 
