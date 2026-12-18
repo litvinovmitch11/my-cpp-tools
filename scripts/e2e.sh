@@ -23,8 +23,8 @@ npm --prefix "${repository_root}/web" ci
 
 cd "${repository_root}/web"
 if [[ "${CI:-}" == "true" ]]; then
-    npm exec playwright install --with-deps chromium
+    npm exec -- playwright install --with-deps chromium
 else
-    npm exec playwright install chromium
+    npm exec -- playwright install chromium
 fi
 npm run e2e

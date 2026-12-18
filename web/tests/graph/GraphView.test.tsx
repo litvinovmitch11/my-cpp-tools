@@ -23,118 +23,6 @@ const multipleGraphs = {
 };
 
 describe("GraphView", () => {
-    it("switches layers and selects dependencies on the existing SVG", () => {
-        const layered = {
-            renderId: 3,
-            svg: `<svg viewBox="0 0 30 30">
-                <g id="predicate" class="node"><text>ready</text></g>
-                <g id="work-node" class="node"><text>work</text></g>
-                <g id="other" class="node"><text>skip</text></g>
-                <g id="yes" class="cfg-edge"><path d="M0,0 L15,15"/><text>true</text></g>
-                <g id="no" class="cfg-edge"><text>false</text></g>
-                <g id="yes-dependence" class="cdg-edge"></g>
-                <g id="no-dependence" class="cdg-edge"></g>
-            </svg>`,
-            dependencies: [
-                {
-                    id: "yes-dependence",
-                    controller: "predicate",
-                    dependent: "work-node",
-                    branch: "yes",
-                },
-                {
-                    id: "no-dependence",
-                    controller: "predicate",
-                    dependent: "other",
-                    branch: "no",
-                },
-            ],
-        };
-        const { container } = render(
-            <GraphView result={layered} emptyMessage="Build a graph" />,
-        );
-        const svg = container.querySelector("svg");
-        const canvas = container.querySelector(".graph-canvas");
-        const dependencies = screen.getByRole("button", {
-            name: "Dependencies",
-        });
-        expect(canvas?.getAttribute("data-graph-layer")).toBe("CFG");
-        expect(canvas?.getAttribute("data-dependency-display")).toBe("none");
-        expect(
-            screen.queryByRole("button", {
-                name: "Show dependent nodes: true",
-            }),
-        ).toBeNull();
-        const viewport = screen.getByTestId("graph-viewport");
-        fireEvent.pointerDown(viewport);
-        expect(document.activeElement).toBe(viewport);
-        fireEvent.keyDown(viewport, { key: "d" });
-        expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
-        expect(dependencies.getAttribute("aria-pressed")).toBe("true");
-        const hitArea = container.querySelector("#yes .dependency-hit-area");
-        expect(hitArea?.getAttribute("d")).toBe("M0,0 L15,15");
-        fireEvent.click(hitArea!);
-        expect(canvas?.getAttribute("data-dependency-display")).toBe(
-            "selected",
-        );
-        expect(dependencies.getAttribute("aria-pressed")).toBe("true");
-        expect(
-            container
-                .querySelector("#work-node")
-                ?.classList.contains("dependency-related"),
-        ).toBe(true);
-        expect(
-            container
-                .querySelector("#other")
-                ?.classList.contains("dependency-related"),
-        ).toBe(false);
-
-        fireEvent.keyDown(viewport, { key: "+" });
-        const only = screen.getByRole("button", { name: "CDG only" });
-        fireEvent.click(only);
-        expect(canvas?.getAttribute("data-graph-layer")).toBe("CDG");
-        expect(only.getAttribute("aria-pressed")).toBe("true");
-        expect(dependencies.getAttribute("aria-pressed")).toBe("false");
-        fireEvent.keyDown(viewport, { key: "D", shiftKey: true });
-        expect(dependencies.getAttribute("aria-pressed")).toBe("true");
-        fireEvent.keyDown(viewport, { key: "D", shiftKey: true });
-        const node = screen.getByRole("button", {
-            name: "Show controllers: skip",
-        });
-        fireEvent.keyDown(node, { key: "Enter" });
-        expect(node.getAttribute("aria-pressed")).toBe("true");
-        expect(
-            container
-                .querySelector("#predicate")
-                ?.classList.contains("dependency-related"),
-        ).toBe(true);
-        expect(
-            container
-                .querySelector("#yes-dependence")
-                ?.classList.contains("dependency-related"),
-        ).toBe(false);
-        expect(
-            container
-                .querySelector("#no-dependence")
-                ?.classList.contains("dependency-related"),
-        ).toBe(true);
-
-        fireEvent.click(viewport);
-        expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
-        expect(node.getAttribute("aria-pressed")).toBe("false");
-        fireEvent.click(dependencies);
-        expect(canvas?.getAttribute("data-graph-layer")).toBe("Both");
-        fireEvent.click(dependencies);
-        expect(canvas?.getAttribute("data-dependency-display")).toBe("none");
-        expect(
-            screen.queryByRole("button", { name: "Show controllers: skip" }),
-        ).toBeNull();
-        expect(container.querySelector("svg")).toBe(svg);
-        expect(
-            screen.getByRole("status", { name: "Graph zoom" }).textContent,
-        ).toBe("125%");
-    });
-
     it("dismisses shortcut help without swallowing actions outside it", () => {
         render(<GraphView result={firstGraph} emptyMessage="Build a graph" />);
         const viewport = screen.getByTestId("graph-viewport");
@@ -205,44 +93,38 @@ describe("GraphView", () => {
         expect(screen.queryByRole("button", { name: "Zoom in" })).toBeNull();
     });
 
-    it("selects all five exceptional dependencies of the range-for catch return", async () => {
-        const rangeForCdg = readFileSync(
+    it("sanitizes a native CDG and binds source selection", async () => {
+        const dot = readFileSync(
             resolve(
                 dirname(fileURLToPath(import.meta.url)),
-                "../../../cpp/tests/golden/cdg/range_for.dot",
+                "../../../cpp/tests/golden/cdg/cdg_hierarchy.dot",
             ),
             "utf8",
         );
-        const graphviz = await Graphviz.load();
-        const result = {
-            ...layoutGraph(graphviz, rangeForCdg, "cdg"),
-            renderId: 4,
-        };
+        const layout = layoutGraph(await Graphviz.load(), dot);
+        const selected: (string | null)[] = [];
         const { container } = render(
-            <GraphView result={result} emptyMessage="Build a graph" />,
+            <GraphView
+                result={{
+                    ...layout,
+                    renderId: 5,
+                    svg: layout.svg.replace("<svg ", '<svg onload="alert(1)" '),
+                }}
+                highlightedNodes={new Set(["f0_n14"])}
+                onSelectNode={(id) => selected.push(id)}
+            />,
         );
-        const catchReturn = screen.getByRole("button", { name: "return -1" });
-        expect(
-            container
-                .querySelector(".graph-canvas")
-                ?.getAttribute("data-dependency-display"),
-        ).toBe("none");
-        fireEvent.click(screen.getByRole("button", { name: "Dependencies" }));
-        fireEvent.keyDown(catchReturn, { key: "Enter" });
-        expect(
-            container.querySelectorAll(
-                ".cdg-edge.exceptional-control.dependency-related:not([data-shared-dependence])",
-            ),
-        ).toHaveLength(5);
-        expect(
-            container.querySelectorAll(
-                ".cfg-edge.exceptional-flow.dependency-related",
-            ),
-        ).toHaveLength(0);
-        fireEvent.keyDown(catchReturn, { key: "Escape" });
-        expect(container.querySelectorAll(".dependency-related")).toHaveLength(
-            0,
+        expect(container.querySelector("svg")?.hasAttribute("onload")).toBe(
+            false,
         );
+        const node = screen.getByRole("button", {
+            name: "return c",
+            exact: true,
+        });
+        expect(node.getAttribute("data-source-range")).toBe("");
+        expect(node.classList.contains("source-related")).toBe(true);
+        fireEvent.keyDown(node, { key: "Enter" });
+        expect(selected).toEqual(["f0_n14"]);
     });
 
     it("zooms with controls and resets to fit", () => {
@@ -323,7 +205,7 @@ describe("GraphView", () => {
         ).toBe(true);
     });
 
-    it("shows only dependencies in the focused function and restores the complete view", () => {
+    it("focuses a function and restores the complete view", () => {
         const originalGetBBox = Object.getOwnPropertyDescriptor(
             Element.prototype,
             "getBBox",
@@ -386,17 +268,7 @@ describe("GraphView", () => {
         try {
             const { container } = render(
                 <GraphView
-                    result={{
-                        ...multipleGraphs,
-                        dependencies: [
-                            {
-                                id: "cdg_f0_e0",
-                                branch: "cfg_f0_e0",
-                                controller: "f0_n0",
-                                dependent: "f0_n0",
-                            },
-                        ],
-                    }}
+                    result={multipleGraphs}
                     emptyMessage="Build a graph"
                 />,
             );
@@ -406,23 +278,14 @@ describe("GraphView", () => {
             expect(selector.textContent).toContain("first()");
             expect(selector.textContent).toContain("second()");
 
-            fireEvent.click(
-                screen.getByRole("button", { name: "Dependencies" }),
-            );
-            const canvas = container.querySelector(".graph-canvas");
-            expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
             const viewport = screen.getByTestId("graph-viewport");
             fireEvent.doubleClick(viewport, { clientX: 70, clientY: 70 });
             expect((selector as HTMLSelectElement).value).toBe("1");
-            expect(canvas?.getAttribute("data-dependency-display")).toBe(
-                "none",
-            );
             expect(
                 container.querySelector("svg")?.getAttribute("viewBox"),
             ).toBe("38 38 64 64");
             fireEvent.keyDown(viewport, { key: "Escape" });
             expect((selector as HTMLSelectElement).value).toBe("all");
-            expect(canvas?.getAttribute("data-dependency-display")).toBe("all");
             expect(
                 container.querySelector("svg")?.getAttribute("viewBox"),
             ).toBe("0 0 100 100");

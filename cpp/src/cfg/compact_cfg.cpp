@@ -9,7 +9,8 @@ FunctionCfgGraph compactCfg(source::FunctionInfo Function,
                             const CfgGraph &Draft, CfgNodeId Exit,
                             const std::vector<bool> &Transparent,
                             const std::vector<std::vector<std::string>> &Labels,
-                            std::vector<CfgExpression> Parameters) {
+                            std::vector<CfgExpression> Parameters,
+                            CfgControlStructure Control) {
   const auto Count = Draft.nodeCount();
   std::vector<CfgNodeId> Representative(Count, CfgNodeId(0));
   enum class Visit { Unseen, Active, Done };
@@ -62,6 +63,8 @@ FunctionCfgGraph compactCfg(source::FunctionInfo Function,
   }
 
   CfgGraph Graph;
+  std::vector<std::optional<CfgBranchId>> Owners;
+  Owners.reserve(Count);
   std::vector<CfgNodeId> NewIds(Count, CfgNodeId(0));
   for (const auto &Node : Draft.nodes()) {
     const auto Index = Node.Id.value();
@@ -72,8 +75,10 @@ FunctionCfgGraph compactCfg(source::FunctionInfo Function,
                        : Node.Payload;
     Payload.Labels = std::move(TargetLabels[Index]);
     NewIds[Index] = Graph.addNode(std::move(Payload));
+    Owners.push_back(Control.Owners[Index]);
   }
   Graph.setRoot(NewIds[Draft.root()->value()]);
+  std::vector<std::optional<CfgEdgeId>> NewEdges(Draft.edgeCount());
   for (const auto &Edge : Draft.edges()) {
     if (Representative[Edge.Source.value()] != Edge.Source)
       continue;
@@ -90,11 +95,22 @@ FunctionCfgGraph compactCfg(source::FunctionInfo Function,
                             Continuation.Payload.Writes.end());
       Target = NextAnnotation[Continuation.Target.value()];
     }
-    (void)Graph.addEdge(NewIds[Edge.Source.value()], NewIds[Target.value()],
-                        std::move(Payload));
+    NewEdges[Edge.Id.value()] =
+        Graph.addEdge(NewIds[Edge.Source.value()], NewIds[Target.value()],
+                      std::move(Payload));
   }
+  Control.Owners = std::move(Owners);
+  for (auto &Branch : Control.Branches) {
+    Branch.Decision = NewIds[Branch.Decision.value()];
+    if (Branch.ExecutionEdge)
+      Branch.ExecutionEdge = NewEdges[Branch.ExecutionEdge->value()];
+  }
+  for (auto &Condition : Control.RepeatedConditions)
+    Condition = NewIds[Condition.value()];
+
   return FunctionCfgGraph(std::move(Function), std::move(Graph),
-                          NewIds[Exit.value()], std::move(Parameters));
+                          NewIds[Exit.value()], std::move(Parameters),
+                          std::move(Control));
 }
 
 } // namespace mycpptools::cfg

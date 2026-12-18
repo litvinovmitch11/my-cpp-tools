@@ -10,7 +10,8 @@ three components:
 - `backend/`: Go HTTP API and bounded native-process orchestration;
 - `web/`: React/TypeScript editing and graph visualization.
 
-The current browser product exposes AST, CFG, and CDG end to end.
+The browser product covers AST, CFG, and CDG. The CDG target contract is
+the branch hierarchy in [`docs/cdg-model.md`](docs/cdg-model.md).
 
 ## Required agent context
 
@@ -25,7 +26,7 @@ Human-facing documentation has a different purpose:
 - [`docs/architecture.md`](docs/architecture.md): concise system design;
 - [`docs/ast-model.md`](docs/ast-model.md): AST semantics and coverage;
 - [`docs/cfg-model.md`](docs/cfg-model.md): CFG semantics and coverage.
-- [`docs/cdg-model.md`](docs/cdg-model.md): CDG and post-dominator semantics.
+- [`docs/cdg-model.md`](docs/cdg-model.md): CDG branch hierarchy and loop repetition.
 
 Do not place agent restoration instructions, temporary plans, or raw
 conversation history in human-facing documentation.
@@ -37,8 +38,9 @@ conversation history in human-facing documentation.
 2. CFG must be built manually from the project-owned AST. Do not use
    `clang::CFG`, LLVM analysis passes, compiler CFG output, or a third-party
    CFG builder.
-3. CDG is built manually from the project-owned CFG and project-owned
-   post-dominator and control-dependence algorithms.
+3. CDG is built manually from the project-owned CFG and its branch
+   ownership metadata. The function root and innermost decisions define
+   structural parents. Loop repetition is a separate edge role.
 4. Graphviz is a layout/rendering dependency only.
 5. Go orchestrates analysis and owns API contracts; it must not duplicate
    native analysis algorithms.

@@ -5,22 +5,22 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 `my-cpp-tools` turns C++ source code into interactive program-analysis graphs.
-Build an AST or CFG from the C++ editor through the local Go API. The CFG view
-also shows control dependencies as a CDG layer.
+Build an AST, CFG, or CDG from the C++ editor through the local Go API. The
+native [CDG](docs/cdg-model.md) adds a function-rooted hierarchy that
+shows how operations are nested under branches.
 
 > [!WARNING]
 > The backend is local-only and must not be exposed to untrusted
 > networks. Clang runs as a native process and is not isolated by a container
 > or OS sandbox.
 
-![Analysis viewer with a C++ editor and interactive graph](docs/assets/ast-viewer.png)
-
 ## Architecture
 
 ```text
 Browser build     Local Go API          Native tool   DOT response
 AST            -> POST /api/v1/ast   -> AstPrinter -> AST
-CFG            -> POST /api/v1/cdg   -> CdgPrinter -> CFG and CDG
+CFG            -> POST /api/v1/cfg   -> CfgPrinter -> CFG
+CDG            -> POST /api/v1/cdg   -> CdgPrinter -> CDG
 
 DOT -> Graphviz Web Worker -> sanitized SVG -> interactive graph view
 ```
@@ -32,17 +32,16 @@ The monorepo has three components:
 - `backend/` contains the Go API, validation, process limits, and error mapping.
 - `web/` contains the React/TypeScript editor and Graphviz visualization.
 
-The HTTP API also provides `POST /api/v1/cfg` for clients that only need a CFG.
 `CfgPrinter` builds CFG manually from the project-owned AST. `CdgPrinter`
-derives strong control dependence from that CFG through the project-owned
-post-dominator relation.
+derives the CDG from that CFG and writes the branch hierarchy and loop
+repetition.
 
 See [AST graph model and coverage](docs/ast-model.md) for the exact function
 selection rules, node and edge categories, tested constructs, and known gaps.
 See [CFG graph model and coverage](docs/cfg-model.md) for CFG invariants,
 construction rules, semantic abstractions, and tested constructs.
-See [CDG model and semantics](docs/cdg-model.md) for strong post-dominance,
-control-dependence rules, termination behavior, and CFG traceability.
+See [CDG branch hierarchy](docs/cdg-model.md) for the nesting rules,
+loop repetition, and reference graphs.
 See the [architecture overview](docs/architecture.md) for component ownership,
 dependency boundaries, supported analysis, and deliberate limits.
 See [analysis support and guarantees](docs/analysis-support.md) for the detailed
@@ -52,9 +51,9 @@ per-layer guarantees and their test evidence.
 
 - CMake 3.28.3 or newer
 - LLVM and Clang 22 with development packages (the reference toolchain)
-- Go 1.27.4 or newer
+- Go 1.27.5 or newer
 - Node.js 24.15.0 or later in the 24.x line, or Node.js 26 or newer
-- `make` and `rg` (ripgrep)
+- Bash, `make`, and `rg` (ripgrep)
 
 The code may build with another matching LLVM/Clang release, but exact AST shape
 is compiler-version-dependent and the checked-in golden output targets Clang 22.
@@ -66,16 +65,17 @@ On Ubuntu, the required packages are commonly named `clang-22`,
 ```bash
 git clone https://github.com/litvinovmitch11/my-cpp-tools.git
 cd my-cpp-tools
-make bootstrap
+CC=clang-22 CXX=clang++-22 make bootstrap
 make dev
 ```
 
 Open `http://127.0.0.1:5173`. `make dev` builds `AstPrinter`, `CfgPrinter`, and
 `CdgPrinter`, starts the Go API on `127.0.0.1:8080`, starts Vite, and stops both
-services together. **Load example** opens one of eight self-contained samples
+services together. **Load example** opens a curated self-contained sample
 from `cpp/examples`. The selector keeps the example name and marks edits.
 **Reset example** restores the original sample. **CFG** is selected by default.
-Choose **AST** to inspect the syntax tree. Click **Build** or press
+Choose **AST** for syntax, **CFG** for execution flow, or **CDG** for branch
+nesting. Click **Build** or press
 <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>Enter</kbd> to run the selected analysis.
 Click **my-cpp-tools** in the top left to reload the initial workspace.
 
@@ -101,25 +101,16 @@ to focus the graph. Press <kbd>F</kbd> to fit the current view or
 Click **?** or press <kbd>?</kbd> to list the shortcuts. Click outside the
 help panel or press <kbd>Escape</kbd> to dismiss it.
 
-**Dependencies** shows the CDG over the CFG from the same build. **CDG only**
-shows just the control dependency edges. Use <kbd>D</kbd> or
-<kbd>Shift</kbd> + <kbd>D</kbd> while the graph has focus to switch these views.
-Click a CFG branch arrow to show its dependents, or click a dependent node to
-show its controllers and highlight its source range when available.
-Click the background to clear the selection and restore all
-dependencies in the current view. In the overlay, a dependence and its
-originating CFG branch share an arrow when they connect the same nodes.
-Other CFG arrows are dimmed while dependencies are shown. A
-CDG label such as `false` gives the outcome of the controlling branch. Hover
-over the arrow or its label for the controlling expression and outcome.
-Dashed amber arrows show exceptional execution. Dotted purple arrows show
-dependencies on exceptional outcomes. A shared exceptional arrow combines the
-purple color with the CFG dash pattern.
+To try the lecture example, load **CDG hierarchy**, select the **CDG**
+analysis, build the graph, and focus `fib`. CDG places functions side by side
+in source order and aligns them at the top.
 
-Configuration is environment-based. See [`.env.example`](.env.example) for all
-supported local settings; it contains no secrets. `HTTP_ADDRESS` accepts only
-`localhost` or a numeric loopback address with a numeric port; startup rejects
-wildcard, LAN, and public bindings.
+Export local settings before running `make dev`. [`.env.example`](.env.example)
+lists the settings and default values. `make dev` resolves relative printer
+paths from the repository root and looks up bare executable names on `PATH`.
+It uses `HTTP_ADDRESS` for the web proxy unless the API target is overridden.
+`HTTP_ADDRESS` accepts `localhost` or a numeric loopback address with a numeric
+port.
 
 ## Build and test
 
@@ -249,10 +240,9 @@ timeout and two concurrent native analyses. It exposes compiler diagnostics
 only when a native tool explicitly reports invalid source. Internal analysis
 failures use a generic error. `GET /healthz` is the local health endpoint.
 
-Browser CFG builds compute both edge sets before rendering. Large functions may
-reach the native timeout or DOT size limit even with dependencies hidden.
-The browser displays the corresponding API error. To generate only a CFG,
-use `CfgPrinter` directly or call `POST /api/v1/cfg`.
+Each browser build requests the selected graph. Large functions may reach
+the native timeout or DOT size limit. The browser displays the corresponding
+API error.
 
 ## Developer commands
 
@@ -301,8 +291,8 @@ local development environment.
   The request carries only source text. Project headers and additional compiler
   flags require running the native CLI with the appropriate build settings.
 - Graphs cover collected function definitions in the main file. AST shows
-  function syntax, CFG models possible flow within each function, and CDG
-  derives control dependence from that CFG. Call graphs, interprocedural
+  function syntax and CFG models possible flow within each function. The
+  CDG contract covers branch nesting within a function. Call graphs, interprocedural
   flow, data flow, and runtime values are outside this model.
 - CFG actions carry typed inputs and results. The graph resolves direct jumps
   onto execution edges and shows separate range, begin, end, comparison,
@@ -333,58 +323,58 @@ layer does not currently represent that information. The exact Clang class name
 is retained as diagnostic metadata even when its project representation is
 shadowed.
 
-| C++ / Clang AST construct | Project AST | CFG | CDG |
-| --- | --- | --- | --- |
-| Function definitions: free functions, methods and operators | **Supported** — `FunctionDeclaration` | **Supported** — function entry, body and exit | **Supported natively** — derived from the documented CFG representation |
-| Constructors and destructors | **Supported** — `FunctionDeclaration` with function category | **Supported** — initializers, body and function-try-block rules | **Supported natively** — derived from the documented CFG representation |
-| Primary function templates and explicit specializations | **Supported** — collected `FunctionDeclaration` | **Supported** — concrete or dependent control flow | **Supported natively** — derived from the documented CFG representation |
-| Explicitly defaulted or deleted functions | **Supported** — collected `FunctionDeclaration` | **Supported** — valid empty function CFG | **Supported natively** — derived from the documented CFG representation |
-| Function parameters (`ParmVarDecl`) | **Supported** — `ParameterDeclaration` | **Shadowed** — descriptive, not executable | **Supported natively** — derived from the documented CFG representation |
-| Local variables (`VarDecl`) | **Supported** — `VariableDeclaration` | **Supported** — initializer before declaration operation | **Supported natively** — derived from the documented CFG representation |
-| Fields (`FieldDecl`) | **Supported** — `FieldDeclaration` | **Shadowed** — descriptive unless used by an expression | **Supported natively** — derived from the documented CFG representation |
-| Records and local classes (`RecordDecl`) | **Supported** — `RecordDeclaration` | **Shadowed** — declaration is atomic; methods have separate CFGs | **Supported natively** — derived from the documented CFG representation |
-| Structured bindings | **Supported** — decomposition declaration with ordered binding metadata | **Supported** — named and typed component bindings; tuple dispatch is abstracted | **Supported natively** — derived from the documented CFG representation |
-| Other traversed declarations: enums, aliases, using declarations, access declarations and static assertions | **Shadowed** — `OtherDeclaration` with concrete Clang kind | **Shadowed** — atomic or descriptive operation | **Supported natively** — derived from the documented CFG representation |
-| Compound statements and declaration statements | **Supported** — `CompoundStatement`, `DeclarationStatement` | **Supported** — ordered child sequence | **Supported natively** — derived from the documented CFG representation |
-| Runtime `if` | **Supported** — `IfStatement` with semantic edge roles | **Supported** — branches for the possible Boolean outcomes | **Supported natively** — derived from the documented CFG representation |
-| `if constexpr` | **Supported** — `ConstexprIfStatement` with selection metadata | **Supported** — selected branch or both dependent branches | **Supported natively** — derived from the documented CFG representation |
-| `switch` | **Supported** — `SwitchStatement` | **Supported** — case, default and fallthrough flow | **Supported natively** — derived from the documented CFG representation |
-| `case`, GNU case range and `default` | **Supported** — `CaseStatement`, `DefaultStatement` | **Supported** — labeled branch targets | **Supported natively** — derived from the documented CFG representation |
-| Classic `for` | **Supported** — `ForStatement` | **Supported** — initializer, condition, increment, body, break and continue | **Supported natively** — derived from the documented CFG representation |
-| Range-based `for` | **Supported** — `RangeForStatement` | **Supported** — explicit iterator operations, bounds or lookup, and exception outcomes | **Supported natively** — derived from the documented CFG representation |
-| `while` and `do` / `while` | **Supported** — `WhileStatement`, `DoStatement` | **Supported** — loop condition, back edge, break and continue | **Supported natively** — derived from the documented CFG representation |
-| `return` | **Supported** — `ReturnStatement` | **Supported** — value evaluation followed by transfer to exit | **Supported natively** — derived from the documented CFG representation |
-| `break` and `continue` | **Supported** — `BreakStatement`, `ContinueStatement` | **Supported** — resolved loop or switch transfer | **Supported natively** — derived from the documented CFG representation |
-| Direct `goto` and source labels | **Supported** — `GotoStatement`, `LabelStatement` | **Supported** — resolved target and unreachable regions | **Supported natively** — derived from the documented CFG representation |
-| GNU indirect goto and address-of-label | **Supported** — `IndirectGotoStatement`, `AddressOfLabelExpression` | **Supported** — explicit possible-target branches | **Supported natively** — derived from the documented CFG representation |
-| C++ `try`, typed `catch` and catch-all | **Supported** — `TryStatement`, `CatchStatement` | **Supported** — handler dispatch and function-try semantics | **Supported natively** — derived from the documented CFG representation |
-| `throw` and rethrow | **Supported** — `ThrowExpression` | **Supported** — exceptional transfer through handler dispatch, to exit, or to a non-returning terminal | **Supported natively** — derived from the documented CFG representation |
-| Ordinary inline assembly | **Supported** — `AsmStatement` | **Shadowed** — atomic operation | **Supported natively** — derived from the documented CFG representation |
-| `asm goto` | **Supported** — `AsmStatement` with target metadata | **Supported** — label branches and fallthrough | **Supported natively** — derived from the documented CFG representation |
-| Coroutine body | **Supported** — `CoroutineBodyStatement` | **Shadowed** — high-level coroutine body, not generated state machine | **Supported natively** — derived from the documented CFG representation |
-| `co_return` | **Supported** — `CoReturnStatement` | **Supported** — value evaluation and transfer to exit | **Supported natively** — derived from the documented CFG representation |
-| `co_await` and `co_yield` | **Supported** — `CoAwaitExpression`, `CoYieldExpression` | **Shadowed** — high-level ready, suspend and resume flow | **Supported natively** — derived from the documented CFG representation |
-| Other traversed non-expression statements | **Shadowed** — `OtherStatement` with concrete Clang kind | **Shadowed** — transparent child flow or atomic operation | **Supported natively** — derived from the documented CFG representation |
-| Lambda expressions and captures | **Supported** — `LambdaExpression`; body retained in enclosing AST | **Supported** — captures execute; lambda body is opaque in enclosing CFG | **Supported natively** — derived from the documented CFG representation |
-| Function, member and overloaded-operator calls | **Supported** — `CallExpression` | **Shadowed** — atomic intraprocedural call with conservative exceptional flow | **Supported natively** — derived from the documented CFG representation |
-| Built-in binary operators, including assignment, comma, `&&` and `||` | **Supported** — `BinaryExpression` | **Supported** — sequencing and short-circuit flow where required | **Supported natively** — derived from the documented CFG representation |
-| Built-in unary operators | **Supported** — `UnaryExpression` | **Supported** for `!`; otherwise **Shadowed** as an atomic expression | **Supported natively** — derived from the documented CFG representation |
-| Conditional expressions (`?:` and GNU omitted-middle form) | **Supported** — `ConditionalExpression` | **Supported** — conditional value flow | **Supported natively** — derived from the documented CFG representation |
-| GNU `__builtin_choose_expr` | **Supported** — `CompileTimeConditionalExpression` | **Supported** — selected or dependent branch flow | **Supported natively** — derived from the documented CFG representation |
-| Declaration references and member access | **Supported** — `DeclarationReferenceExpression`, `MemberExpression` | **Shadowed** — atomic value operations | **Supported natively** — derived from the documented CFG representation |
-| Explicit and implicit casts | **Supported** — `CastExpression` | **Shadowed** — atomic or transparent around control-relevant children | **Supported natively** — derived from the documented CFG representation |
-| Integer, floating, character, string, Boolean and null-pointer literals | **Supported** — `LiteralExpression` | **Shadowed** — atomic values | **Supported natively** — derived from the documented CFG representation |
-| Construction, `new`, `delete`, `this`, subscripting, initializer lists, `sizeof`, `noexcept`, `typeid`, `requires`, pack and trait expressions | **Shadowed** — `OtherExpression` with concrete Clang kind and semantic metadata | **Shadowed** — atomic or transparent; unevaluated children do not execute | **Supported natively** — derived from the documented CFG representation |
-| Any other traversed Clang expression | **Shadowed** — `OtherExpression` with concrete Clang kind | **Shadowed** — atomic operation or preserved child control flow | **Supported natively** — derived from the documented CFG representation |
-| Implicit expressions | **Supported** — retained under their explicit or fallback expression kind | **Supported / Shadowed** according to their project kind | **Supported natively** — derived from the documented CFG representation |
-| Implicit declarations | **Not supported** as nodes; relevant descendants are still traversed | Not applicable | Not applicable — no function CFG node exists |
-| Declarations without definitions | **Not supported** as function graphs | Not applicable | Not applicable — no function CFG node exists |
-| Header-only definitions, implicit template instantiations and duplicate function identities | **Not supported** as separately collected function graphs | Not applicable | Not applicable — no function CFG node exists |
-| Lambda call operators as separate functions | **Not supported** as separate graphs; lambda body stays in its enclosing AST | Not applicable | Not applicable — no function CFG node exists |
-| Translation-unit structure outside collected function definitions | **Not supported** | Not applicable | Not applicable — no function CFG node exists |
-| Types, template arguments and complete template structure as independent nodes | **Not supported**; selected type text and template semantics may be metadata | Not applicable | Not applicable — no function CFG node exists |
-| Attributes, comments and preprocessor directives as independent nodes | **Not supported**; selected attributes such as `noreturn` may become metadata | Not applicable | Not applicable — no function CFG node exists |
-| Name lookup, overload sets and symbol-reference edges | **Not supported** | Not applicable | Not applicable — no function CFG node exists |
+| C++ / Clang AST construct | Project AST | CFG |
+| --- | --- | --- |
+| Function definitions: free functions, methods and operators | **Supported** — `FunctionDeclaration` | **Supported** — function entry, body and exit |
+| Constructors and destructors | **Supported** — `FunctionDeclaration` with function category | **Supported** — initializers, body and function-try-block rules |
+| Primary function templates and explicit specializations | **Supported** — collected `FunctionDeclaration` | **Supported** — concrete or dependent control flow |
+| Explicitly defaulted or deleted functions | **Supported** — collected `FunctionDeclaration` | **Supported** — valid empty function CFG |
+| Function parameters (`ParmVarDecl`) | **Supported** — `ParameterDeclaration` | **Shadowed** — descriptive, not executable |
+| Local variables (`VarDecl`) | **Supported** — `VariableDeclaration` | **Supported** — initializer before declaration operation |
+| Fields (`FieldDecl`) | **Supported** — `FieldDeclaration` | **Shadowed** — descriptive unless used by an expression |
+| Records and local classes (`RecordDecl`) | **Supported** — `RecordDeclaration` | **Shadowed** — declaration is atomic; methods have separate CFGs |
+| Structured bindings | **Supported** — decomposition declaration with ordered binding metadata | **Supported** — named and typed component bindings; tuple dispatch is abstracted |
+| Other traversed declarations: enums, aliases, using declarations, access declarations and static assertions | **Shadowed** — `OtherDeclaration` with concrete Clang kind | **Shadowed** — atomic or descriptive operation |
+| Compound statements and declaration statements | **Supported** — `CompoundStatement`, `DeclarationStatement` | **Supported** — ordered child sequence |
+| Runtime `if` | **Supported** — `IfStatement` with semantic edge roles | **Supported** — branches for the possible Boolean outcomes |
+| `if constexpr` | **Supported** — `ConstexprIfStatement` with selection metadata | **Supported** — selected branch or both dependent branches |
+| `switch` | **Supported** — `SwitchStatement` | **Supported** — case, default and fallthrough flow |
+| `case`, GNU case range and `default` | **Supported** — `CaseStatement`, `DefaultStatement` | **Supported** — labeled branch targets |
+| Classic `for` | **Supported** — `ForStatement` | **Supported** — initializer, condition, increment, body, break and continue |
+| Range-based `for` | **Supported** — `RangeForStatement` | **Supported** — explicit iterator operations, bounds or lookup, and exception outcomes |
+| `while` and `do` / `while` | **Supported** — `WhileStatement`, `DoStatement` | **Supported** — loop condition, back edge, break and continue |
+| `return` | **Supported** — `ReturnStatement` | **Supported** — value evaluation followed by transfer to exit |
+| `break` and `continue` | **Supported** — `BreakStatement`, `ContinueStatement` | **Supported** — resolved loop or switch transfer |
+| Direct `goto` and source labels | **Supported** — `GotoStatement`, `LabelStatement` | **Supported** — resolved target and unreachable regions |
+| GNU indirect goto and address-of-label | **Supported** — `IndirectGotoStatement`, `AddressOfLabelExpression` | **Supported** — explicit possible-target branches |
+| C++ `try`, typed `catch` and catch-all | **Supported** — `TryStatement`, `CatchStatement` | **Supported** — handler dispatch and function-try semantics |
+| `throw` and rethrow | **Supported** — `ThrowExpression` | **Supported** — exceptional transfer through handler dispatch, to exit, or to a non-returning terminal |
+| Ordinary inline assembly | **Supported** — `AsmStatement` | **Shadowed** — atomic operation |
+| `asm goto` | **Supported** — `AsmStatement` with target metadata | **Supported** — label branches and fallthrough |
+| Coroutine body | **Supported** — `CoroutineBodyStatement` | **Shadowed** — high-level coroutine body, not generated state machine |
+| `co_return` | **Supported** — `CoReturnStatement` | **Supported** — value evaluation and transfer to exit |
+| `co_await` and `co_yield` | **Supported** — `CoAwaitExpression`, `CoYieldExpression` | **Shadowed** — high-level ready, suspend and resume flow |
+| Other traversed non-expression statements | **Shadowed** — `OtherStatement` with concrete Clang kind | **Shadowed** — transparent child flow or atomic operation |
+| Lambda expressions and captures | **Supported** — `LambdaExpression`; body retained in enclosing AST | **Supported** — captures execute; lambda body is opaque in enclosing CFG |
+| Function, member and overloaded-operator calls | **Supported** — `CallExpression` | **Shadowed** — atomic intraprocedural call with conservative exceptional flow |
+| Built-in binary operators, including assignment, comma, `&&` and `||` | **Supported** — `BinaryExpression` | **Supported** — sequencing and short-circuit flow where required |
+| Built-in unary operators | **Supported** — `UnaryExpression` | **Supported** for `!`; otherwise **Shadowed** as an atomic expression |
+| Conditional expressions (`?:` and GNU omitted-middle form) | **Supported** — `ConditionalExpression` | **Supported** — conditional value flow |
+| GNU `__builtin_choose_expr` | **Supported** — `CompileTimeConditionalExpression` | **Supported** — selected or dependent branch flow |
+| Declaration references and member access | **Supported** — `DeclarationReferenceExpression`, `MemberExpression` | **Shadowed** — atomic value operations |
+| Explicit and implicit casts | **Supported** — `CastExpression` | **Shadowed** — atomic or transparent around control-relevant children |
+| Integer, floating, character, string, Boolean and null-pointer literals | **Supported** — `LiteralExpression` | **Shadowed** — atomic values |
+| Construction, `new`, `delete`, `this`, subscripting, initializer lists, `sizeof`, `noexcept`, `typeid`, `requires`, pack and trait expressions | **Shadowed** — `OtherExpression` with concrete Clang kind and semantic metadata | **Shadowed** — atomic or transparent; unevaluated children do not execute |
+| Any other traversed Clang expression | **Shadowed** — `OtherExpression` with concrete Clang kind | **Shadowed** — atomic operation or preserved child control flow |
+| Implicit expressions | **Supported** — retained under their explicit or fallback expression kind | **Supported / Shadowed** according to their project kind |
+| Implicit declarations | **Not supported** as nodes; relevant descendants are still traversed | Not applicable |
+| Declarations without definitions | **Not supported** as function graphs | Not applicable |
+| Header-only definitions, implicit template instantiations and duplicate function identities | **Not supported** as separately collected function graphs | Not applicable |
+| Lambda call operators as separate functions | **Not supported** as separate graphs; lambda body stays in its enclosing AST | Not applicable |
+| Translation-unit structure outside collected function definitions | **Not supported** | Not applicable |
+| Types, template arguments and complete template structure as independent nodes | **Not supported**; selected type text and template semantics may be metadata | Not applicable |
+| Attributes, comments and preprocessor directives as independent nodes | **Not supported**; selected attributes such as `noreturn` may become metadata | Not applicable |
+| Name lookup, overload sets and symbol-reference edges | **Not supported** | Not applicable |
 
 Support must not disappear downstream: every valid `FunctionAstGraph` produces
 a `FunctionCfgGraph`, and every valid `FunctionCfgGraph` produces a

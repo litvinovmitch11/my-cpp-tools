@@ -7,13 +7,13 @@ layout, sanitized SVG display, interaction, and accessibility. It does not
 parse DOT, infer analysis semantics from labels or shapes, or reproduce
 native analysis rules.
 
-The supported browser analysis kinds are a closed project-owned set: `ast`,
-`cfg`, and `cdg`. AST remains the default. Each kind maps to its explicit versioned API
-route; arbitrary strings must not be interpolated into API paths.
+The browser's analysis routes are a closed project-owned set (`ast`, `cfg`,
+and `cdg`). CFG is the default build view. Each kind maps to its explicit
+versioned API route. Request paths come from that fixed mapping.
 
 ## Selection and request lifecycle
 
-- The user explicitly selects AST, CFG, or CDG and explicitly starts a build.
+- The user explicitly starts a build for the selected analysis.
 - Changing the selected kind does not automatically run analysis.
 - Changing the selected kind clears the previous result and error so a graph
   is never displayed under the wrong analysis label.
@@ -34,8 +34,11 @@ manual DOT parsing, or DOM behavior derived from native node labels.
 
 The generic graph view receives only a layout result and presentation text. It
 does not receive an analysis kind and does not branch on analysis semantics.
-Native presentation remains the source of truth for graph labels, colors,
-shapes, and edge roles.
+Native presentation owns graph labels, colors, shapes, and layout constraints.
+Each analysis request produces one SVG. CDG structural edges set hierarchy
+levels. Repetition edges have no effect on ranks. When rendering a new
+result, bind its source nodes and reset function focus. A source edit
+invalidates the current result.
 
 ## Interaction and accessibility
 

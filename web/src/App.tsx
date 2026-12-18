@@ -7,12 +7,12 @@ import {
 } from "react";
 import { SplitPane } from "./SplitPane";
 import { Editor } from "./editor/Editor";
+import { analysisKinds, type AnalysisKind } from "./api/analysis";
 import { GraphView } from "./graph/GraphView";
 import { mapSourceNodes, nodesAtOffset } from "./graph/sourceMapping";
 import {
     useAnalysisGraph,
     type AnalysisGraphStatus,
-    type AnalysisMode,
 } from "./graph/useAnalysisGraph";
 import { getZoomDirection } from "./keyboard/zoom";
 
@@ -164,16 +164,14 @@ export function App() {
                     disabled={status !== "ready"}
                 >
                     <legend>Analysis</legend>
-                    <AnalysisOption
-                        kind="ast"
-                        selectedKind={kind}
-                        onSelect={selectKind}
-                    />
-                    <AnalysisOption
-                        kind="cfg"
-                        selectedKind={kind}
-                        onSelect={selectKind}
-                    />
+                    {analysisKinds.map((analysisKind) => (
+                        <AnalysisOption
+                            key={analysisKind}
+                            kind={analysisKind}
+                            selectedKind={kind}
+                            onSelect={selectKind}
+                        />
+                    ))}
                 </fieldset>
                 <button
                     className="primary"
@@ -358,9 +356,9 @@ function FontSizeControls({
 }
 
 type AnalysisOptionProps = {
-    kind: AnalysisMode;
-    selectedKind: AnalysisMode;
-    onSelect: (kind: AnalysisMode) => void;
+    kind: AnalysisKind;
+    selectedKind: AnalysisKind;
+    onSelect: (kind: AnalysisKind) => void;
 };
 
 function AnalysisOption({ kind, selectedKind, onSelect }: AnalysisOptionProps) {
@@ -379,11 +377,11 @@ function AnalysisOption({ kind, selectedKind, onSelect }: AnalysisOptionProps) {
     );
 }
 
-function getKindLabel(kind: AnalysisMode) {
+function getKindLabel(kind: AnalysisKind) {
     return kind.toUpperCase();
 }
 
-function getButtonLabel(status: AnalysisGraphStatus, kind: AnalysisMode) {
+function getButtonLabel(status: AnalysisGraphStatus, kind: AnalysisKind) {
     const label = getKindLabel(kind);
     switch (status) {
         case "initializing":
@@ -397,7 +395,7 @@ function getButtonLabel(status: AnalysisGraphStatus, kind: AnalysisMode) {
     }
 }
 
-function getEmptyMessage(status: AnalysisGraphStatus, kind: AnalysisMode) {
+function getEmptyMessage(status: AnalysisGraphStatus, kind: AnalysisKind) {
     const label = getKindLabel(kind);
     if (status === "building") return `The backend is building the ${label}…`;
     if (status === "rendering") return "Graphviz is rendering the graph…";

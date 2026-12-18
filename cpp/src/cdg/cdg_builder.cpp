@@ -1,9 +1,5 @@
 #include "mycpptools/cdg/cdg_builder.hpp"
 
-#include "mycpptools/cdg/post_dominators.hpp"
-
-#include <cstddef>
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -26,26 +22,22 @@ buildFunctionCdgGraph(const cfg::FunctionCfgGraph &CfgFunction) {
   }
   Cdg.setRoot(NodesByCfg[CfgFunction.entry().value()]);
 
-  const PostDominatorRelation PostDominators =
-      computePostDominators(CfgFunction);
-  for (const cfg::CfgGraph::Edge &Branch : Cfg.edges()) {
-    if (PostDominators.postDominates(Branch.Target, Branch.Source))
+  for (const auto &Node : Cfg.nodes()) {
+    if (Node.Id == CfgFunction.entry() || Node.Id == CfgFunction.exit())
       continue;
-
-    for (std::size_t DependentIndex = 0; DependentIndex < Cfg.nodeCount();
-         ++DependentIndex) {
-      const cfg::CfgNodeId Dependent(DependentIndex);
-      if (!PostDominators.postDominates(Dependent, Branch.Target))
-        continue;
-      if (Dependent != Branch.Source &&
-          PostDominators.postDominates(Dependent, Branch.Source))
-        continue;
-
-      (void)Cdg.addEdge(NodesByCfg[Branch.Source.value()],
-                        NodesByCfg[DependentIndex],
-                        CdgEdge{toCdgEdgeKind(Branch.Payload.Kind), Branch.Id,
-                                Branch.Payload.Kind, Branch.Payload.Label});
-    }
+    const auto *Branch = CfgFunction.controllingBranch(Node.Id);
+    const auto Parent = Branch ? Branch->Decision : CfgFunction.entry();
+    CdgEdge Edge = Branch
+                       ? CdgEdge{CdgEdgeKind::Structural, Branch->ExecutionEdge,
+                                 Branch->Outcome, Branch->Label}
+                       : CdgEdge{CdgEdgeKind::Structural};
+    (void)Cdg.addEdge(NodesByCfg[Parent.value()], NodesByCfg[Node.Id.value()],
+                      std::move(Edge));
+  }
+  for (const auto Condition :
+       CfgFunction.controlStructure().RepeatedConditions) {
+    const auto Node = NodesByCfg[Condition.value()];
+    (void)Cdg.addEdge(Node, Node, CdgEdge{CdgEdgeKind::LoopRepetition});
   }
 
   return FunctionCdgGraph(CfgFunction, std::move(Cdg), std::move(NodesByCfg));

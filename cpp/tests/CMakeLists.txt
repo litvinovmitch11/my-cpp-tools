@@ -41,11 +41,6 @@ mycpptools_add_unit_test(
     mycpptools::cdg
 )
 mycpptools_add_unit_test(
-    post_dominators
-    unit/post_dominators_test.cpp
-    mycpptools::cdg
-)
-mycpptools_add_unit_test(
     cdg_builder
     unit/cdg_builder_test.cpp
     mycpptools::cdg
@@ -82,7 +77,7 @@ target_compile_definitions(clang_ast_builder_test PRIVATE
 )
 target_link_libraries(clang_ast_builder_test PRIVATE
     mycpptools::clang_ast
-    mycpptools::cfg
+    mycpptools::cdg
     clangTooling
 )
 add_test(NAME unit.clang_ast_builder COMMAND clang_ast_builder_test)
@@ -98,6 +93,7 @@ add_custom_target(update-cdg-goldens)
 set(MYCPPTOOLS_EXAMPLES
     basic
     branches
+    cdg_hierarchy
     clang_extensions
     constant_conditions
     constexpr

@@ -1,3 +1,4 @@
+#include "mycpptools/cdg/cdg_builder.hpp"
 #include "mycpptools/cfg/cfg_builder.hpp"
 #include "mycpptools/clang/ast_graph_builder.hpp"
 
@@ -7,12 +8,14 @@
 
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
 
 namespace ast = mycpptools::ast;
+namespace cdg = mycpptools::cdg;
 namespace cfg = mycpptools::cfg;
 namespace frontend = mycpptools::clang_frontend;
 
@@ -103,7 +106,8 @@ static const cfg::FunctionCfgGraph &controlGraph(std::string_view Name) {
   static const auto Graphs = [] {
     ast::FunctionAstGraphs AstGraphs;
     const std::string Examples = MYCPPTOOLS_EXAMPLE_DIR;
-    MYCPPTOOLS_EXPECT_EQ(build({Examples + "/constant_conditions.cpp",
+    MYCPPTOOLS_EXPECT_EQ(build({Examples + "/cdg_hierarchy.cpp",
+                                Examples + "/constant_conditions.cpp",
                                 Examples + "/control_semantics.cpp",
                                 Examples + "/coroutines.cpp",
                                 Examples + "/exceptions_and_labels.cpp",
@@ -494,6 +498,150 @@ static void omitsImpossibleBranchesOfKnownConditions() {
                        1U);
 }
 
+static void expectStructuralParent(const cdg::FunctionCdgGraph &Function,
+                                   std::string_view Child,
+                                   std::string_view Parent,
+                                   std::optional<cfg::CfgEdgeKind> Outcome = {},
+                                   std::optional<std::string_view> Label = {}) {
+  const auto &Graph = Function.graph();
+  for (const auto &Edge : Graph.edges()) {
+    if (Edge.Payload.Kind != cdg::CdgEdgeKind::Structural ||
+        Graph.node(Edge.Target).Payload.Display.Label != Child)
+      continue;
+    MYCPPTOOLS_EXPECT_EQ(Graph.node(Edge.Source).Payload.Display.Label, Parent);
+    MYCPPTOOLS_EXPECT_EQ(Edge.Payload.Outcome, Outcome);
+    MYCPPTOOLS_EXPECT_EQ(Edge.Payload.Label, Label);
+    return;
+  }
+  throw mycpptools::test::Failure("missing CDG parent of " +
+                                  std::string(Child));
+}
+
+static void expectRepeatedConditions(const cdg::FunctionCdgGraph &Function,
+                                     const std::vector<std::string> &Expected) {
+  const auto &Graph = Function.graph();
+  std::vector<std::string> Actual;
+  for (const auto &Edge : Graph.edges()) {
+    if (Edge.Payload.Kind == cdg::CdgEdgeKind::LoopRepetition) {
+      MYCPPTOOLS_EXPECT_EQ(Edge.Source, Edge.Target);
+      Actual.push_back(Graph.node(Edge.Source).Payload.Display.Label);
+    }
+  }
+  MYCPPTOOLS_EXPECT_EQ(Actual, Expected);
+}
+
+static void buildsTheLectureHierarchy() {
+  const auto Fib = cdg::buildFunctionCdgGraph(controlGraph("fib"));
+  const auto True = cfg::CfgEdgeKind::TrueBranch;
+  for (const auto *Node :
+       {"int a = 0", "int b = 1", "n < 2", "i = 1", "i < n", "return c"})
+    expectStructuralParent(Fib, Node, "Entry");
+  expectStructuralParent(Fib, "return n", "n < 2", True);
+  for (const auto *Node : {"c = a + b", "a = b", "b = c", "i++"})
+    expectStructuralParent(Fib, Node, "i < n", True);
+  expectRepeatedConditions(Fib, {"i < n"});
+
+  const auto Early = cdg::buildFunctionCdgGraph(controlGraph("earlyReturn"));
+  const auto Else = cdg::buildFunctionCdgGraph(controlGraph("explicitElse"));
+  expectStructuralParent(Early, "return 1", "p", True);
+  expectStructuralParent(Else, "return 1", "p", True);
+  expectStructuralParent(Early, "return 0", "Entry");
+  expectStructuralParent(Else, "return 0", "p", cfg::CfgEdgeKind::FalseBranch);
+
+  const auto Nested = cdg::buildFunctionCdgGraph(controlGraph("nestedLoop"));
+  expectStructuralParent(Nested, "--n", "n > 0", True);
+  expectStructuralParent(Nested, "stop", "n > 0", True);
+  expectStructuralParent(Nested, "return 1", "stop", True);
+  expectStructuralParent(Nested, "return 0", "Entry");
+  expectRepeatedConditions(Nested, {"n > 0"});
+}
+
+static void distinguishesRepeatingLoopsFromBreakAndFirstIteration() {
+  const auto InnerBreak =
+      cdg::buildFunctionCdgGraph(controlGraph("breakInnerLoop"));
+  expectStructuralParent(InnerBreak, "stop", "n > 0",
+                         cfg::CfgEdgeKind::TrueBranch);
+  expectRepeatedConditions(InnerBreak, {"n > 0"});
+
+  const auto PostTest =
+      cdg::buildFunctionCdgGraph(controlGraph("postTestLoop"));
+  expectStructuralParent(PostTest, "--n", "Entry");
+  expectStructuralParent(PostTest, "n == 0", "Entry");
+  expectStructuralParent(PostTest, "again", "Entry");
+  expectRepeatedConditions(PostTest, {"again"});
+}
+
+static void preservesExpressionChoicesAndFlattensResolvedTests() {
+  const auto Compound =
+      cdg::buildFunctionCdgGraph(controlGraph("compoundCondition"));
+  expectStructuralParent(Compound, "left", "Entry");
+  expectStructuralParent(Compound, "right", "left",
+                         cfg::CfgEdgeKind::TrueBranch);
+  expectStructuralParent(Compound, "return 1", "left",
+                         cfg::CfgEdgeKind::TrueBranch);
+  expectStructuralParent(Compound, "return 0", "Entry");
+  const auto Resolved =
+      cdg::buildFunctionCdgGraph(controlGraph("resolvedCondition"));
+  expectStructuralParent(Resolved, "return 1", "Entry");
+  const auto Negated =
+      cdg::buildFunctionCdgGraph(controlGraph("negatedChoice"));
+  expectStructuralParent(Negated, "return 1", "p",
+                         cfg::CfgEdgeKind::FalseBranch);
+  expectStructuralParent(Negated, "return 0", "p",
+                         cfg::CfgEdgeKind::TrueBranch);
+}
+
+static void assignsCaseGroupsIndependentlyOfFallthroughAndJumps() {
+  const auto Switch =
+      cdg::buildFunctionCdgGraph(controlGraph("switchFallthrough"));
+  const auto Case = cfg::CfgEdgeKind::CaseBranch;
+  expectStructuralParent(Switch, "value += 2", "switch value", Case, "case 1");
+  expectStructuralParent(Switch, "++value", "switch value", Case, "case 2");
+  expectStructuralParent(Switch, "value *= 2", "switch value", Case, "case 2");
+  expectStructuralParent(Switch, "--value", "switch value",
+                         cfg::CfgEdgeKind::DefaultBranch, "default");
+  expectStructuralParent(Switch, "return value", "Entry");
+
+  const auto Nested =
+      cdg::buildFunctionCdgGraph(controlGraph("nestedCaseLabels"));
+  expectStructuralParent(Nested, "value++", "switch value",
+                         cfg::CfgEdgeKind::CaseBranch, "case 1");
+  expectStructuralParent(Nested, "value *= 2", "switch value",
+                         cfg::CfgEdgeKind::CaseBranch, "case 1");
+  expectStructuralParent(Nested, "value -= 3", "switch value",
+                         cfg::CfgEdgeKind::CaseBranch, "case 1");
+  expectStructuralParent(Nested, "return value", "Entry");
+
+  const auto Default = cdg::buildFunctionCdgGraph(controlGraph("defaultOnly"));
+  expectStructuralParent(Default, "return 1", "Entry");
+
+  const auto Jump = cdg::buildFunctionCdgGraph(controlGraph("jumpToBranch"));
+  expectStructuralParent(Jump, "return 1", "p", cfg::CfgEdgeKind::FalseBranch);
+}
+
+static void assignsCatchBodiesToTheirDispatchBranches() {
+  const auto Exception = cfg::CfgEdgeKind::ExceptionBranch;
+  const auto &Cfg = controlGraph("handlerScope");
+  (void)findEdge(Cfg, Exception, "unknown()", "exception dispatch");
+  (void)findEdge(Cfg, Exception, "exception dispatch", "return 1");
+  const auto Handler = cdg::buildFunctionCdgGraph(Cfg);
+  expectStructuralParent(Handler, "p", "Entry");
+  expectStructuralParent(Handler, "unknown()", "p",
+                         cfg::CfgEdgeKind::TrueBranch);
+  expectStructuralParent(Handler, "exception dispatch", "Entry");
+  expectStructuralParent(Handler, "return 1", "exception dispatch", Exception,
+                         "catch ...");
+  expectStructuralParent(Handler, "return 0", "Entry");
+
+  const auto Mixed = cdg::buildFunctionCdgGraph(controlGraph("parseOrDefault"));
+  expectStructuralParent(Mixed, "return 0", "exception dispatch", Exception,
+                         "catch int");
+
+  const auto Direct =
+      cdg::buildFunctionCdgGraph(controlGraph("firstMatchingHandler"));
+  expectStructuralParent(Direct, "return Error", "Entry");
+}
+
 int main() {
   return mycpptools::test::runTests({
       {"maps macro expansion ranges to the main file",
@@ -527,6 +675,15 @@ int main() {
        separatesKnownThrowsFromUnknownCallExceptions},
       {"resolves ordered handlers and preserves real catch initialization",
        resolvesOrderedHandlersAndPreservesRealCatchInitialization},
+      {"builds the lecture hierarchy", buildsTheLectureHierarchy},
+      {"distinguishes repeating loops from break and first iteration",
+       distinguishesRepeatingLoopsFromBreakAndFirstIteration},
+      {"preserves expression choices and flattens resolved tests",
+       preservesExpressionChoicesAndFlattensResolvedTests},
+      {"assigns case groups independently of fallthrough and jumps",
+       assignsCaseGroupsIndependentlyOfFallthroughAndJumps},
+      {"assigns catch bodies to their dispatch branches",
+       assignsCatchBodiesToTheirDispatchBranches},
       {"omits impossible branches of known conditions",
        omitsImpossibleBranchesOfKnownConditions},
   });

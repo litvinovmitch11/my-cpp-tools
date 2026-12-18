@@ -104,14 +104,14 @@ coverage reference.
   exceptional edges are a documented abstraction rather than copied lowering.
 - CFG collection is transactional: either all function graphs are returned or
   a typed error is returned and no partial DOT is emitted.
-- CDG uses strong, termination-sensitive post-dominance: every maximal path,
-  including infinite and finite no-return paths, participates. Do not attach
-  such paths to the ordinary function exit artificially.
-- CDG edges retain the controlling CFG edge ID, kind, and label. Exceptional,
-  indirect, assembly, fallthrough, suspend, and resume edges participate in
-  the same project-owned algorithm.
-- CDG DOT presents every model node, labels edges by their controlling CFG
-  branch, and distinguishes exceptional control visually.
+- Preserve typed structural branch ownership when lowering the project AST
+  to CFG and remap the metadata during CFG compaction.
+- Keep structural edges separate from repetition edges. Each program node
+  takes its structural parent from the closest enclosing branch or the
+  function root. A root edge carries no CFG branch provenance.
+- Use the reference graphs in [the CDG contract](../docs/cdg-model.md) for
+  native assertions. Derive visible hierarchy levels from structural
+  edges. Source identities and ranges remain available for presentation.
 
 See [`docs/cfg-model.md`](../docs/cfg-model.md) for the public semantic and
 coverage reference.

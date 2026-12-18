@@ -160,9 +160,13 @@ static void writesStableCdgPresentation() {
   const cfg::CfgNodeId Else =
       Builder.addNode(cfg::CfgNodeKind::Operation, "else");
   (void)Builder.connect(Builder.Entry, Predicate, cfg::CfgEdgeKind::Flow);
-  (void)Builder.connect(Predicate, Then, cfg::CfgEdgeKind::TrueBranch, "true");
-  (void)Builder.connect(Predicate, Else, cfg::CfgEdgeKind::FalseBranch,
-                        "false");
+  const auto Taken =
+      Builder.connect(Predicate, Then, cfg::CfgEdgeKind::TrueBranch, "true");
+  const auto Skipped =
+      Builder.connect(Predicate, Else, cfg::CfgEdgeKind::FalseBranch, "false");
+  Builder.own(Then, {Predicate, cfg::CfgEdgeKind::TrueBranch, "true", Taken});
+  Builder.own(Else,
+              {Predicate, cfg::CfgEdgeKind::FalseBranch, "false", Skipped});
   (void)Builder.connect(Then, Builder.Exit, cfg::CfgEdgeKind::Flow);
   (void)Builder.connect(Else, Builder.Exit, cfg::CfgEdgeKind::Flow);
 
@@ -175,24 +179,28 @@ static void writesStableCdgPresentation() {
   MYCPPTOOLS_EXPECT_TRUE(Serializer.writeCdg(Output, CfgGraphs, CdgGraphs));
 
   const std::string Dot = Output.str();
-  const auto PredicateDeclaration = Dot.find(R"(f0_n2 [label="ready")");
-  MYCPPTOOLS_EXPECT_TRUE(PredicateDeclaration != std::string::npos);
-  MYCPPTOOLS_EXPECT_TRUE(
-      Dot.find(R"(f0_n2 [label="ready")", PredicateDeclaration + 1) ==
-      std::string::npos);
-  MYCPPTOOLS_EXPECT_TRUE(Dot.find(R"(class="layered-cdg")") !=
+  MYCPPTOOLS_EXPECT_TRUE(Dot.find(R"(f0_n0 [label="sample::run")") !=
                          std::string::npos);
-  MYCPPTOOLS_EXPECT_TRUE(
-      Dot.find(
-          R"(f0_n2 -> f0_n3 [label="true", class="cfg-edge", id="cfg_f0_e1"])") !=
-      std::string::npos);
-  MYCPPTOOLS_EXPECT_TRUE(
-      Dot.find(
-          R"(f0_n2 -> f0_n3 [label="true", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e1", constraint="false")") !=
-      std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(Dot.find("f0_n1") == std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(Dot.find(R"(id="cfg_)") == std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(Dot.find(R"(f0_n2 [label="ready")") !=
+                         std::string::npos);
+  const auto RootEdge = Dot.find(R"(f0_n0 -> f0_n2 [class="cdg-edge")");
+  const auto BranchEdge = Dot.find(R"(f0_n2 -> f0_n3 [class="cdg-edge")");
+  MYCPPTOOLS_EXPECT_TRUE(RootEdge != std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(BranchEdge != std::string::npos);
+  const auto RootLine =
+      Dot.substr(RootEdge, Dot.find('\n', RootEdge) - RootEdge);
+  const auto BranchLine =
+      Dot.substr(BranchEdge, Dot.find('\n', BranchEdge) - BranchEdge);
+  MYCPPTOOLS_EXPECT_TRUE(RootLine.find("cfgbranch") == std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(BranchLine.find(R"(cdgrole="structural")") !=
+                         std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(BranchLine.find(R"(cfgbranch="cfg_f0_e1")") !=
+                         std::string::npos);
 }
 
-static void stylesExceptionalCdgDependencies() {
+static void writesExceptionArrowsOnlyInTheCfg() {
   test::CfgTestGraph Builder;
   const cfg::CfgNodeId Call =
       Builder.addNode(cfg::CfgNodeKind::Operation, "call");
@@ -215,19 +223,15 @@ static void stylesExceptionalCdgDependencies() {
   std::ostringstream Output;
   const presentation::GraphDotSerializer Serializer;
   MYCPPTOOLS_EXPECT_TRUE(Serializer.writeCdg(Output, CfgGraphs, CdgGraphs));
-  MYCPPTOOLS_EXPECT_TRUE(Output.str().find("label=\"flow\"") !=
+  std::ostringstream CfgOutput;
+  MYCPPTOOLS_EXPECT_TRUE(Serializer.writeCfg(CfgOutput, CfgGraphs));
+  MYCPPTOOLS_EXPECT_TRUE(
+      CfgOutput.str().find(R"(label="throws", style="dashed")") !=
+      std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(Output.str().find(R"(label="throws")") ==
                          std::string::npos);
-  MYCPPTOOLS_EXPECT_TRUE(
-      Output.str().find(
-          R"(label="throws", class="cdg-edge exceptional-control")") !=
-      std::string::npos);
-  MYCPPTOOLS_EXPECT_TRUE(
-      Output.str().find(R"(class="cfg-edge exceptional-flow")") !=
-      std::string::npos);
-  MYCPPTOOLS_EXPECT_TRUE(
-      Output.str().find(
-          R"(penwidth="1.5", sharedcfg="true", style="dotted")") !=
-      std::string::npos);
+  MYCPPTOOLS_EXPECT_TRUE(Output.str().find(R"(label="handler")") !=
+                         std::string::npos);
 }
 
 namespace {
@@ -284,7 +288,8 @@ int main() {
       {"writes a stable AST presentation", writesStableAstPresentation},
       {"writes a stable CFG presentation", writesStableCfgPresentation},
       {"writes a stable CDG presentation", writesStableCdgPresentation},
-      {"styles exceptional CDG dependencies", stylesExceptionalCdgDependencies},
+      {"writes exception arrows only in the CFG",
+       writesExceptionArrowsOnlyInTheCfg},
       {"writes an unreachable styled node", writesUnreachableStyledNode},
       {"reports an output failure", reportsOutputFailure},
   });

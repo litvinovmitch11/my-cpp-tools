@@ -4,7 +4,9 @@ digraph CDG {
   graph [fontname="Arial", fontcolor="#D4D4D4", pad="0.2", nodesep="0.25", ranksep="0.45"];
   node [shape="box", style="rounded,filled", fontname="Arial", fontsize="10", fontcolor="#F3F4F6", color="#4B5563", margin="0.12,0.08"];
   edge [color="#6B7280", penwidth="1.0", arrowsize="0.65", fontname="Arial", fontsize="9", fontcolor="#D4D4D4"];
-  class="layered-cdg";
+  ranksep="0.65 equally";
+  outputorder="edgesfirst";
+  newrank="true";
   subgraph cluster_0 {
     id="cluster_0";
     label="classify : int (int)";
@@ -12,25 +14,17 @@ digraph CDG {
     fontcolor="#D4D4D4";
     style="rounded";
     margin="12";
-    f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
-    f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
+    f0_n0 [label="classify", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
     f0_n2 [label="Value < 0", node_detail="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n2", source_range="32:41"];
     f0_n3 [label="return -1", fillcolor="#4A3B16", id="f0_n3", source_range="47:56"];
     f0_n4 [label="Value == 0", node_detail="BinaryOperator ==", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f0_n4", source_range="64:74"];
     f0_n5 [label="return 0", fillcolor="#4A3B16", id="f0_n5", source_range="80:88"];
     f0_n6 [label="return 1", fillcolor="#4A3B16", id="f0_n6", source_range="92:100"];
-    f0_n3 -> f0_n1 [class="cfg-edge", id="cfg_f0_e0"];
-    f0_n2 -> f0_n3 [label="true", class="cfg-edge", id="cfg_f0_e1"];
-    f0_n5 -> f0_n1 [class="cfg-edge", id="cfg_f0_e2"];
-    f0_n4 -> f0_n5 [label="true", class="cfg-edge", id="cfg_f0_e3"];
-    f0_n2 -> f0_n4 [label="false", class="cfg-edge", id="cfg_f0_e4"];
-    f0_n6 -> f0_n1 [class="cfg-edge", id="cfg_f0_e5"];
-    f0_n4 -> f0_n6 [label="false", class="cfg-edge", id="cfg_f0_e6"];
-    f0_n0 -> f0_n2 [class="cfg-edge", id="cfg_f0_e7"];
-    f0_n2 -> f0_n3 [label="true", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e1", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f0_n4 -> f0_n5 [label="true", class="cdg-edge", id="cdg_f0_e1", key="cdg_f0_e1", cfgbranch="cfg_f0_e3", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f0_n2 -> f0_n4 [label="false", class="cdg-edge", id="cdg_f0_e2", key="cdg_f0_e2", cfgbranch="cfg_f0_e4", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f0_n4 -> f0_n6 [label="false", class="cdg-edge", id="cdg_f0_e3", key="cdg_f0_e3", cfgbranch="cfg_f0_e6", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
+    f0_n0 -> f0_n2 [class="cdg-edge", id="cdg_f0_e0", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n2 -> f0_n3 [class="cdg-edge", id="cdg_f0_e1", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", label="true", cfgbranch="cfg_f0_e1"];
+    f0_n0 -> f0_n4 [class="cdg-edge", id="cdg_f0_e2", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n4 -> f0_n5 [class="cdg-edge", id="cdg_f0_e3", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", label="true", cfgbranch="cfg_f0_e3"];
+    f0_n0 -> f0_n6 [class="cdg-edge", id="cdg_f0_e4", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
   }
   subgraph cluster_1 {
     id="cluster_1";
@@ -39,8 +33,7 @@ digraph CDG {
     fontcolor="#D4D4D4";
     style="rounded";
     margin="12";
-    f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
-    f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n1"];
+    f1_n0 [label="accumulate", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
     f1_n2 [label="int Result = 0", fillcolor="#1E3A5F", id="f1_n2", source_range="135:149"];
     f1_n3 [label="int Index = 0", fillcolor="#1E3A5F", id="f1_n3", source_range="158:171"];
     f1_n4 [label="Index < Limit", node_detail="BinaryOperator <", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f1_n4", source_range="173:186"];
@@ -54,39 +47,27 @@ digraph CDG {
     f1_n12 [label="switch Result", node_detail="ImplicitCastExpr", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f1_n12", source_range="355:361"];
     f1_n13 [label="return Result", fillcolor="#4A3B16", id="f1_n13", source_range="380:393"];
     f1_n14 [label="return 0", fillcolor="#4A3B16", id="f1_n14", source_range="423:431"];
-    f1_n6 -> f1_n5 [label="true / continue", class="cfg-edge", id="cfg_f1_e0"];
-    f1_n6 -> f1_n7 [label="false", class="cfg-edge", id="cfg_f1_e1"];
-    f1_n4 -> f1_n6 [label="true", class="cfg-edge", id="cfg_f1_e2"];
-    f1_n4 -> f1_n8 [label="false", class="cfg-edge", id="cfg_f1_e3"];
-    f1_n7 -> f1_n5 [class="cfg-edge", id="cfg_f1_e4"];
-    f1_n5 -> f1_n4 [class="cfg-edge", id="cfg_f1_e5"];
-    f1_n3 -> f1_n4 [class="cfg-edge", id="cfg_f1_e6"];
-    f1_n2 -> f1_n3 [class="cfg-edge", id="cfg_f1_e7"];
-    f1_n8 -> f1_n9 [label="true", class="cfg-edge", id="cfg_f1_e8"];
-    f1_n8 -> f1_n11 [label="false", class="cfg-edge", id="cfg_f1_e9"];
-    f1_n9 -> f1_n8 [class="cfg-edge", id="cfg_f1_e10"];
-    f1_n11 -> f1_n10 [class="cfg-edge", id="cfg_f1_e11"];
-    f1_n10 -> f1_n11 [label="true", class="cfg-edge", id="cfg_f1_e12"];
-    f1_n10 -> f1_n12 [label="false", class="cfg-edge", id="cfg_f1_e13"];
-    f1_n13 -> f1_n1 [class="cfg-edge", id="cfg_f1_e14"];
-    f1_n12 -> f1_n13 [label="case 10", class="cfg-edge", id="cfg_f1_e15"];
-    f1_n12 -> f1_n14 [label="default / break", class="cfg-edge", id="cfg_f1_e16"];
-    f1_n14 -> f1_n1 [class="cfg-edge", id="cfg_f1_e17"];
-    f1_n0 -> f1_n2 [class="cfg-edge", id="cfg_f1_e18"];
-    f1_n6 -> f1_n7 [label="false", class="cdg-edge", id="cdg_f1_e0", key="cdg_f1_e0", cfgbranch="cfg_f1_e1", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f1_n4 -> f1_n4 [label="true", class="cdg-edge", id="cdg_f1_e1", key="cdg_f1_e1", cfgbranch="cfg_f1_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f1_n4 -> f1_n5 [label="true", class="cdg-edge", id="cdg_f1_e2", key="cdg_f1_e2", cfgbranch="cfg_f1_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f1_n4 -> f1_n6 [label="true", class="cdg-edge", id="cdg_f1_e3", key="cdg_f1_e3", cfgbranch="cfg_f1_e2", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f1_n4 -> f1_n8 [label="false", class="cdg-edge", id="cdg_f1_e4", key="cdg_f1_e4", cfgbranch="cfg_f1_e3", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f1_n8 -> f1_n8 [label="true", class="cdg-edge", id="cdg_f1_e5", key="cdg_f1_e5", cfgbranch="cfg_f1_e8", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f1_n8 -> f1_n9 [label="true", class="cdg-edge", id="cdg_f1_e6", key="cdg_f1_e6", cfgbranch="cfg_f1_e8", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f1_n8 -> f1_n10 [label="false", class="cdg-edge", id="cdg_f1_e7", key="cdg_f1_e7", cfgbranch="cfg_f1_e9", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f1_n8 -> f1_n11 [label="false", class="cdg-edge", id="cdg_f1_e8", key="cdg_f1_e8", cfgbranch="cfg_f1_e9", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f1_n10 -> f1_n10 [label="true", class="cdg-edge", id="cdg_f1_e9", key="cdg_f1_e9", cfgbranch="cfg_f1_e12", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f1_n10 -> f1_n11 [label="true", class="cdg-edge", id="cdg_f1_e10", key="cdg_f1_e10", cfgbranch="cfg_f1_e12", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f1_n10 -> f1_n1 [label="false", class="cdg-edge", id="cdg_f1_e11", key="cdg_f1_e11", cfgbranch="cfg_f1_e13", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
-    f1_n10 -> f1_n12 [label="false", class="cdg-edge", id="cdg_f1_e12", key="cdg_f1_e12", cfgbranch="cfg_f1_e13", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f1_n12 -> f1_n13 [label="case 10", class="cdg-edge", id="cdg_f1_e13", key="cdg_f1_e13", cfgbranch="cfg_f1_e15", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f1_n12 -> f1_n14 [label="default", class="cdg-edge", id="cdg_f1_e14", key="cdg_f1_e14", cfgbranch="cfg_f1_e16", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
+    f1_n0 -> f1_n2 [class="cdg-edge", id="cdg_f1_e0", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n0 -> f1_n3 [class="cdg-edge", id="cdg_f1_e1", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n0 -> f1_n4 [class="cdg-edge", id="cdg_f1_e2", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n4 -> f1_n5 [class="cdg-edge", id="cdg_f1_e3", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", label="true", cfgbranch="cfg_f1_e2"];
+    f1_n4 -> f1_n6 [class="cdg-edge", id="cdg_f1_e4", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", label="true", cfgbranch="cfg_f1_e2"];
+    f1_n4 -> f1_n7 [class="cdg-edge", id="cdg_f1_e5", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", label="true", cfgbranch="cfg_f1_e2"];
+    f1_n0 -> f1_n8 [class="cdg-edge", id="cdg_f1_e6", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n8 -> f1_n9 [class="cdg-edge", id="cdg_f1_e7", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", label="true", cfgbranch="cfg_f1_e8"];
+    f1_n0 -> f1_n10 [class="cdg-edge", id="cdg_f1_e8", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n0 -> f1_n11 [class="cdg-edge", id="cdg_f1_e9", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n0 -> f1_n12 [class="cdg-edge", id="cdg_f1_e10", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n12 -> f1_n13 [class="cdg-edge", id="cdg_f1_e11", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", label="case 10", cfgbranch="cfg_f1_e15"];
+    f1_n0 -> f1_n14 [class="cdg-edge", id="cdg_f1_e12", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n4 -> f1_n4 [class="cdg-edge", id="cdg_f1_e13", cdgrole="loop-repetition", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", constraint="false", label="repeat", style="dashed"];
+    f1_n8 -> f1_n8 [class="cdg-edge", id="cdg_f1_e14", cdgrole="loop-repetition", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", constraint="false", label="repeat", style="dashed"];
+    f1_n10 -> f1_n10 [class="cdg-edge", id="cdg_f1_e15", cdgrole="loop-repetition", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", constraint="false", label="repeat", style="dashed"];
   }
+  subgraph function_roots {
+    rank="same";
+    f0_n0;
+    f1_n0;
+  }
+  f0_n0 -> f1_n0 [style="invis"];
 }

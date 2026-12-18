@@ -4,7 +4,9 @@ digraph CDG {
   graph [fontname="Arial", fontcolor="#D4D4D4", pad="0.2", nodesep="0.25", ranksep="0.45"];
   node [shape="box", style="rounded,filled", fontname="Arial", fontsize="10", fontcolor="#F3F4F6", color="#4B5563", margin="0.12,0.08"];
   edge [color="#6B7280", penwidth="1.0", arrowsize="0.65", fontname="Arial", fontsize="9", fontcolor="#D4D4D4"];
-  class="layered-cdg";
+  ranksep="0.65 equally";
+  outputorder="edgesfirst";
+  newrank="true";
   subgraph cluster_0 {
     id="cluster_0";
     label="useLocalClass : int (int)";
@@ -12,21 +14,15 @@ digraph CDG {
     fontcolor="#D4D4D4";
     style="rounded";
     margin="12";
-    f0_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
-    f0_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n1"];
+    f0_n0 [label="useLocalClass", shape="oval", style="filled", fillcolor="#1E3A5F", id="f0_n0"];
     f0_n2 [label="CXXRecord Multiplier", fillcolor="#1E3A5F", id="f0_n2", source_range="68:357"];
     f0_n3 [label="const Multiplier Double = const Multiplier(2)", fillcolor="#1E3A5F", id="f0_n3", source_range="362:388"];
     f0_n4 [label="%0 = Double.apply(Value)", node_detail="CXXMemberCallExpr useLocalClass(int)::Multiplier::apply", fillcolor="#1E3A5F", id="f0_n4", source_range="399:418"];
     f0_n5 [label="return %0", fillcolor="#4A3B16", id="f0_n5", source_range="392:418"];
-    f0_n3 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", class="cfg-edge exceptional-flow", id="cfg_f0_e0"];
-    f0_n2 -> f0_n3 [class="cfg-edge", id="cfg_f0_e1"];
-    f0_n4 -> f0_n1 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", class="cfg-edge exceptional-flow", id="cfg_f0_e2"];
-    f0_n5 -> f0_n1 [class="cfg-edge", id="cfg_f0_e3"];
-    f0_n4 -> f0_n5 [class="cfg-edge", id="cfg_f0_e4"];
-    f0_n3 -> f0_n4 [class="cfg-edge", id="cfg_f0_e5"];
-    f0_n0 -> f0_n2 [class="cfg-edge", id="cfg_f0_e6"];
-    f0_n4 -> f0_n5 [label="flow", class="cdg-edge", id="cdg_f0_e0", key="cdg_f0_e0", cfgbranch="cfg_f0_e4", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
-    f0_n3 -> f0_n4 [label="flow", class="cdg-edge", id="cdg_f0_e1", key="cdg_f0_e1", cfgbranch="cfg_f0_e5", constraint="false", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", sharedcfg="true"];
+    f0_n0 -> f0_n2 [class="cdg-edge", id="cdg_f0_e0", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n0 -> f0_n3 [class="cdg-edge", id="cdg_f0_e1", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n0 -> f0_n4 [class="cdg-edge", id="cdg_f0_e2", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f0_n0 -> f0_n5 [class="cdg-edge", id="cdg_f0_e3", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
   }
   subgraph cluster_1 {
     id="cluster_1";
@@ -35,18 +31,13 @@ digraph CDG {
     fontcolor="#D4D4D4";
     style="rounded";
     margin="12";
-    f1_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
-    f1_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n1"];
+    f1_n0 [label="useLocalClass(int)::Multiplier::Multiplier", shape="oval", style="filled", fillcolor="#1E3A5F", id="f1_n0"];
     f1_n2 [label="implicit rethrow", fillcolor="#4A3B16", id="f1_n2", source_range="180:199"];
     f1_n3 [label="initializeFactor(Factor)", node_detail="CallExpr initializeFactor", fillcolor="#1E3A5F", id="f1_n3", source_range="146:170"];
     f1_n4 [label="exception dispatch", shape="diamond", style="filled", fillcolor="#1F4D3A", id="f1_n4", source_range="133:199"];
-    f1_n2 -> f1_n1 [label="rethrow", style="dashed", color="#FBBF83", fontcolor="#FBBF83", class="cfg-edge exceptional-flow", id="cfg_f1_e0"];
-    f1_n4 -> f1_n2 [label="catch ...", style="dashed", color="#FBBF83", fontcolor="#FBBF83", class="cfg-edge exceptional-flow", id="cfg_f1_e1"];
-    f1_n3 -> f1_n4 [label="throws", style="dashed", color="#FBBF83", fontcolor="#FBBF83", class="cfg-edge exceptional-flow", id="cfg_f1_e2"];
-    f1_n3 -> f1_n1 [class="cfg-edge", id="cfg_f1_e3"];
-    f1_n0 -> f1_n3 [class="cfg-edge", id="cfg_f1_e4"];
-    f1_n3 -> f1_n2 [label="throws", class="cdg-edge exceptional-control", id="cdg_f1_e0", key="cdg_f1_e0", cfgbranch="cfg_f1_e2", constraint="false", color="#C4B5FD", fontcolor="#C4B5FD", penwidth="1.5", style="dotted"];
-    f1_n3 -> f1_n4 [label="throws", class="cdg-edge exceptional-control", id="cdg_f1_e1", key="cdg_f1_e1", cfgbranch="cfg_f1_e2", constraint="false", color="#C4B5FD", fontcolor="#C4B5FD", penwidth="1.5", sharedcfg="true", style="dotted"];
+    f1_n4 -> f1_n2 [class="cdg-edge", id="cdg_f1_e0", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5", label="catch ...", cfgbranch="cfg_f1_e1"];
+    f1_n0 -> f1_n3 [class="cdg-edge", id="cdg_f1_e1", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
+    f1_n0 -> f1_n4 [class="cdg-edge", id="cdg_f1_e2", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
   }
   subgraph cluster_2 {
     id="cluster_2";
@@ -55,11 +46,9 @@ digraph CDG {
     fontcolor="#D4D4D4";
     style="rounded";
     margin="12";
-    f2_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f2_n0"];
-    f2_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f2_n1"];
+    f2_n0 [label="useLocalClass(int)::Multiplier::~Multiplier", shape="oval", style="filled", fillcolor="#1E3A5F", id="f2_n0"];
     f2_n2 [label="implicit rethrow", fillcolor="#4A3B16", style="dashed,filled", color="#D4D4D4", fontcolor="#D4D4D4", id="f2_n2", source_range="247:266"];
-    f2_n2 -> f2_n1 [label="rethrow", style="dashed", color="#D4D4D4", class="cfg-edge exceptional-flow", id="cfg_f2_e0"];
-    f2_n0 -> f2_n1 [class="cfg-edge", id="cfg_f2_e1"];
+    f2_n0 -> f2_n2 [class="cdg-edge", id="cdg_f2_e0", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
   }
   subgraph cluster_3 {
     id="cluster_3";
@@ -68,10 +57,18 @@ digraph CDG {
     fontcolor="#D4D4D4";
     style="rounded";
     margin="12";
-    f3_n0 [label="Entry", shape="oval", style="filled", fillcolor="#1E3A5F", id="f3_n0"];
-    f3_n1 [label="Exit", shape="oval", style="filled", fillcolor="#1E3A5F", id="f3_n1"];
+    f3_n0 [label="useLocalClass(int)::Multiplier::apply", shape="oval", style="filled", fillcolor="#1E3A5F", id="f3_n0"];
     f3_n2 [label="return Input * this->Factor", fillcolor="#4A3B16", id="f3_n2", source_range="301:322"];
-    f3_n2 -> f3_n1 [class="cfg-edge", id="cfg_f3_e0"];
-    f3_n0 -> f3_n2 [class="cfg-edge", id="cfg_f3_e1"];
+    f3_n0 -> f3_n2 [class="cdg-edge", id="cdg_f3_e0", cdgrole="structural", color="#7DD3FC", fontcolor="#7DD3FC", penwidth="1.5"];
   }
+  subgraph function_roots {
+    rank="same";
+    f0_n0;
+    f1_n0;
+    f2_n0;
+    f3_n0;
+  }
+  f0_n0 -> f1_n0 [style="invis"];
+  f1_n0 -> f2_n0 [style="invis"];
+  f2_n0 -> f3_n0 [style="invis"];
 }

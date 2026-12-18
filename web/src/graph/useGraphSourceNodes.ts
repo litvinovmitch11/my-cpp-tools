@@ -1,19 +1,18 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { setSvgTooltip } from "./svg-tooltip";
-import type { LayoutResult } from "./types";
+import type { GraphSourceNode } from "./types";
 
 export function useGraphSourceNodes(
     canvasRef: RefObject<HTMLDivElement | null>,
-    result: LayoutResult | null,
+    sourceNodes: readonly GraphSourceNode[] | undefined,
+    svg: string | undefined,
     highlighted: ReadonlySet<string> | undefined,
     reveal: boolean,
 ) {
     const groupsRef = useRef(new Map<string, SVGGElement>());
 
     useEffect(() => {
-        const nodes = new Map(
-            result?.sourceNodes?.map((node) => [node.id, node]),
-        );
+        const nodes = new Map(sourceNodes?.map((node) => [node.id, node]));
         const groups = new Map<string, SVGGElement>();
         for (const group of canvasRef.current?.querySelectorAll<SVGGElement>(
             "svg g.node[id]",
@@ -32,7 +31,7 @@ export function useGraphSourceNodes(
             if (label) group.setAttribute("aria-label", label);
         }
         groupsRef.current = groups;
-    }, [canvasRef, result]);
+    }, [canvasRef, sourceNodes, svg]);
 
     useEffect(() => {
         const groups = Array.from(highlighted ?? [], (id) =>
@@ -47,7 +46,7 @@ export function useGraphSourceNodes(
         return () => {
             for (const group of groups) setHighlighted(group, false);
         };
-    }, [highlighted, result, reveal]);
+    }, [highlighted, sourceNodes, svg, reveal]);
 }
 
 export function sourceNodeTarget(target: EventTarget | null) {

@@ -5,8 +5,8 @@ abstractions and capabilities that do not exist yet. A valid construct is not
 “unsupported” merely because the graph represents it at a higher level than a
 compiler would.
 
-The complete construct-by-construct AST, CFG, and native CDG coverage matrix is
-in the [README](../README.md#c-ast-construct-coverage). Its **Shadowed** entries
+The construct-by-construct AST and CFG coverage matrix is in the
+[README](../README.md#c-ast-construct-coverage). Its **Shadowed** entries
 are the construct-level form of the documented high-level abstractions below.
 Invalid source code and malformed internal graphs are tested failure cases, not
 language-support categories.
@@ -84,25 +84,28 @@ parse failures or unsupported C++.
 
 ## Supported native CDG semantics
 
-The native CDG contract guarantees:
+The [CDG branch hierarchy](cdg-model.md) assigns one parent to every program
+node and records loop repetition separately. The function root, explicit
+branch outcomes, and source ranges are preserved in native DOT. The
+`cdg_hierarchy` case and native graph tests cover the lecture example, early
+returns, nested loops, resolved tests, switch fallthrough, and source jumps.
 
-- exactly one CDG node per CFG node, including unreachable nodes;
-- strong post-dominance over finite terminating, finite no-return, and infinite
-  paths;
-- deterministic control-dependence edges retaining their controlling CFG edge
-  kind and label;
-- ordinary, exceptional, switch, indirect-goto, assembly, fallthrough,
-  suspend, and resume alternatives participating in the same analysis;
-- a valid `FunctionCdgGraph` for every valid `FunctionCfgGraph`.
+Exception dispatch owns its `catch` bodies in the CDG. Handlers without a
+dispatcher keep the containing branch as their owner. Throw-site routing,
+uncaught propagation, and other unstructured transfers are CFG execution
+detail. The `cdg_hierarchy` and `exceptions_and_labels` cases exercise both
+dispatched and direct handler routing.
 
-Focused tests cover diamonds, loops, switch branches, exceptions, indirect and
-assembly branches, unreachable components, and no-return paths. The full
-semantic contract is in [CDG model and semantics](cdg-model.md).
+## Supported CDG presentation
+
+The browser lays out the standalone CDG by structural levels. Graphviz
+keeps branch labels and orders the function clusters in one top-aligned row.
+Browser end-to-end tests check the lecture example, visible branch labels,
+function focus, and source navigation.
 
 ## Not implemented
 
 The project currently makes no claim to provide:
-
 - data-flow, def-use, alias, value-range, or lifetime analysis;
 - interprocedural CFG composition or call-graph analysis;
 - complete type, template-argument, preprocessor, comment, or attribute graphs;

@@ -7,7 +7,7 @@ bootstrap:
 	cmake -S cpp -B cpp/build -DCMAKE_BUILD_TYPE=Debug
 	go -C backend mod download
 	npm --prefix web ci
-	npm --prefix web exec playwright install chromium
+	npm --prefix web exec -- playwright install chromium
 
 format:
 	gofmt -w backend

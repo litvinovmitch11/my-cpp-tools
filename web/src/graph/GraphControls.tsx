@@ -1,13 +1,9 @@
 import { useEffect, useId, useRef } from "react";
-import type { GraphLayer } from "./useControlDependencies";
 
 type Props = {
-    regionLabels: readonly string[];
+    regions: readonly { id: string; label: string }[];
     focusedRegion: string;
     onFocusRegion: (region: string) => void;
-    layer?: GraphLayer;
-    onToggleDependencies: () => void;
-    onToggleDependenciesOnly: () => void;
     helpOpen: boolean;
     onHelpChange: (open: boolean) => void;
     zoomPercent: number;
@@ -19,12 +15,9 @@ type Props = {
 };
 
 export function GraphControls({
-    regionLabels,
+    regions,
     focusedRegion,
     onFocusRegion,
-    layer,
-    onToggleDependencies,
-    onToggleDependenciesOnly,
     helpOpen,
     onHelpChange,
     zoomPercent,
@@ -73,7 +66,7 @@ export function GraphControls({
             role="group"
             aria-label="Graph controls"
         >
-            {regionLabels.length > 1 && (
+            {regions.length > 1 && (
                 <select
                     className="graph-focus-select"
                     aria-label="Focused function graph"
@@ -81,38 +74,12 @@ export function GraphControls({
                     onChange={(event) => onFocusRegion(event.target.value)}
                 >
                     <option value="all">All functions</option>
-                    {regionLabels.map((label, index) => (
-                        <option key={index} value={index}>
+                    {regions.map(({ id, label }) => (
+                        <option key={id} value={id}>
                             {label}
                         </option>
                     ))}
                 </select>
-            )}
-            {layer && (
-                <div
-                    className="graph-layer-controls"
-                    role="group"
-                    aria-label="Control dependencies"
-                >
-                    <button
-                        type="button"
-                        aria-pressed={layer === "Both"}
-                        aria-keyshortcuts="D"
-                        title="Toggle the dependency overlay (D)"
-                        onClick={onToggleDependencies}
-                    >
-                        Dependencies
-                    </button>
-                    <button
-                        type="button"
-                        aria-pressed={layer === "CDG"}
-                        aria-keyshortcuts="Shift+D"
-                        title="Toggle the CDG-only view (Shift+D)"
-                        onClick={onToggleDependenciesOnly}
-                    >
-                        CDG only
-                    </button>
-                </div>
             )}
             <div
                 className="graph-zoom-controls"
@@ -169,18 +136,6 @@ export function GraphControls({
                             <kbd>Ctrl/⌘ + Enter</kbd>
                         </dt>
                         <dd>Build</dd>
-                        {layer && (
-                            <>
-                                <dt>
-                                    <kbd>D</kbd>
-                                </dt>
-                                <dd>Toggle dependencies</dd>
-                                <dt>
-                                    <kbd>Shift+D</kbd>
-                                </dt>
-                                <dd>Toggle CDG-only view</dd>
-                            </>
-                        )}
                         <dt>
                             <kbd>F</kbd>
                         </dt>

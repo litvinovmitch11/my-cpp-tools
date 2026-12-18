@@ -69,23 +69,44 @@ static void validateCdgGraph(const cfg::FunctionCfgGraph &CfgFunction,
   if (*Root != NodesByCfg[CfgFunction.entry().value()])
     throw std::invalid_argument("function CDG entry mapping is inconsistent");
 
-  for (const CdgGraph::Edge &Edge : Graph.edges()) {
-    if (Edge.Payload.CfgOrigin.value() >= Cfg.edgeCount())
-      throw std::invalid_argument(
-          "function CDG CFG edge origin is out of range");
-    const cfg::CfgGraph::Edge &CfgEdge = Cfg.edge(Edge.Payload.CfgOrigin);
-    const cfg::CfgNodeId Controller =
-        Graph.node(Edge.Source).Payload.Metadata.CfgOrigin;
-    if (CfgEdge.Source != Controller)
-      throw std::invalid_argument(
-          "function CDG edge source must match its controlling CFG edge");
-    if (Edge.Payload.ControllingBranch != CfgEdge.Payload.Kind ||
-        Edge.Payload.Label != CfgEdge.Payload.Label)
-      throw std::invalid_argument(
-          "function CDG edge metadata must match its CFG origin");
-    if (Edge.Payload.Kind != toCdgEdgeKind(CfgEdge.Payload.Kind))
-      throw std::invalid_argument(
-          "function CDG edge kind must match its controlling CFG branch");
+  const auto Entry = CfgFunction.entry();
+  const auto Exit = CfgFunction.exit();
+  std::vector<bool> HasParent(Cfg.nodeCount(), false);
+  std::vector<bool> Repeats(Cfg.nodeCount(), false);
+  for (const auto Condition : CfgFunction.controlStructure().RepeatedConditions)
+    Repeats[Condition.value()] = true;
+
+  for (const auto &Edge : Graph.edges()) {
+    const auto Source = Graph.node(Edge.Source).Payload.Metadata.CfgOrigin;
+    const auto Target = Graph.node(Edge.Target).Payload.Metadata.CfgOrigin;
+    if (Edge.Payload.Kind == CdgEdgeKind::LoopRepetition) {
+      if (Source != Target || !Repeats[Source.value()] ||
+          Edge.Payload.CfgOrigin || Edge.Payload.Outcome || Edge.Payload.Label)
+        throw std::invalid_argument("invalid CDG loop repetition edge");
+      Repeats[Source.value()] = false;
+      continue;
+    }
+
+    if (Edge.Payload.Kind != CdgEdgeKind::Structural || Target == Entry ||
+        Target == Exit || HasParent[Target.value()])
+      throw std::invalid_argument("invalid CDG structural parent");
+
+    const auto *Branch = CfgFunction.controllingBranch(Target);
+    if (Branch ? Source != Branch->Decision ||
+                     Edge.Payload.CfgOrigin != Branch->ExecutionEdge ||
+                     Edge.Payload.Outcome != Branch->Outcome ||
+                     Edge.Payload.Label != Branch->Label
+               : Source != Entry || Edge.Payload.CfgOrigin ||
+                     Edge.Payload.Outcome || Edge.Payload.Label)
+      throw std::invalid_argument("CDG parent must match CFG branch ownership");
+    HasParent[Target.value()] = true;
+  }
+
+  for (const auto &Node : Cfg.nodes()) {
+    if (Node.Id != Entry && Node.Id != Exit && !HasParent[Node.Id.value()])
+      throw std::invalid_argument("CDG node is missing its structural parent");
+    if (Repeats[Node.Id.value()])
+      throw std::invalid_argument("CDG condition is missing loop repetition");
   }
 }
 
@@ -111,10 +132,10 @@ std::string_view toString(CdgNodeKind Kind) noexcept {
 
 std::string_view toString(CdgEdgeKind Kind) noexcept {
   switch (Kind) {
-  case CdgEdgeKind::Control:
-    return "control";
-  case CdgEdgeKind::ExceptionalControl:
-    return "exceptional control";
+  case CdgEdgeKind::Structural:
+    return "structural";
+  case CdgEdgeKind::LoopRepetition:
+    return "loop-repetition";
   }
   return "unknown CDG edge";
 }
@@ -137,12 +158,6 @@ CdgNodeKind toCdgNodeKind(cfg::CfgNodeKind Kind) noexcept {
     return CdgNodeKind::NoReturn;
   }
   return CdgNodeKind::Operation;
-}
-
-CdgEdgeKind toCdgEdgeKind(cfg::CfgEdgeKind Kind) noexcept {
-  return Kind == cfg::CfgEdgeKind::ExceptionBranch
-             ? CdgEdgeKind::ExceptionalControl
-             : CdgEdgeKind::Control;
 }
 
 FunctionCdgGraph::FunctionCdgGraph(const cfg::FunctionCfgGraph &CfgFunction,

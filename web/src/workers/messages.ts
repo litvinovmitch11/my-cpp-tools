@@ -1,10 +1,8 @@
-import type { AnalysisKind } from "../api/analysis";
 import type { LayoutResult } from "../graph/types";
 
 export type WorkerRequest = {
     kind: "layout";
     renderId: number;
-    analysis: AnalysisKind;
     dot: string;
 };
 

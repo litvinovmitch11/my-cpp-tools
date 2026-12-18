@@ -152,14 +152,35 @@ using CfgGraph = graph::DirectedGraph<CfgNode, CfgEdge>;
 using CfgNodeId = CfgGraph::NodeId;
 using CfgEdgeId = CfgGraph::EdgeId;
 
+struct CfgBranchId {
+  std::size_t Index;
+};
+
+struct CfgControlBranch {
+  CfgNodeId Decision;
+  CfgEdgeKind Outcome;
+  std::optional<std::string> Label = {};
+  std::optional<CfgEdgeId> ExecutionEdge = {};
+};
+
+struct CfgControlStructure {
+  std::vector<CfgControlBranch> Branches;
+  // Empty when a CFG is supplied without source-level ownership metadata.
+  std::vector<std::optional<CfgBranchId>> Owners;
+  std::vector<CfgNodeId> RepeatedConditions;
+};
+
 class FunctionCfgGraph {
 public:
   // Throws std::invalid_argument unless Graph satisfies the CFG invariants.
   FunctionCfgGraph(source::FunctionInfo Function, CfgGraph Graph,
-                   CfgNodeId Exit, std::vector<CfgExpression> Parameters = {});
+                   CfgNodeId Exit, std::vector<CfgExpression> Parameters = {},
+                   CfgControlStructure Control = {});
 
   [[nodiscard]] const source::FunctionInfo &function() const noexcept;
   [[nodiscard]] const CfgGraph &graph() const noexcept;
+  [[nodiscard]] const CfgControlStructure &controlStructure() const noexcept;
+  [[nodiscard]] const CfgControlBranch *controllingBranch(CfgNodeId Node) const;
   [[nodiscard]] CfgNodeId entry() const noexcept;
   [[nodiscard]] CfgNodeId exit() const noexcept;
   [[nodiscard]] const std::vector<CfgExpression> &parameters() const noexcept;
@@ -169,6 +190,7 @@ private:
   CfgGraph Graph;
   CfgNodeId Exit;
   std::vector<CfgExpression> Parameters;
+  CfgControlStructure Control;
 };
 
 using FunctionCfgGraphs = std::vector<FunctionCfgGraph>;

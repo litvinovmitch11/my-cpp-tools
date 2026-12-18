@@ -6,12 +6,14 @@ and browser presentation so each concern can evolve and be tested separately.
 
 ## System overview
 
-The browser offers AST and CFG builds, with CFG selected by default. The CFG
-result also supplies the CDG layer.
+The browser offers separate builds for AST, CFG, and CDG, with CFG
+selected by default. The [CDG contract](cdg-model.md) specifies the branch
+hierarchy.
 
 ```text
 Browser AST -> POST /api/v1/ast -> AstPrinter -> AST DOT
-Browser CFG -> POST /api/v1/cdg -> CdgPrinter -> layered CFG and CDG DOT
+Browser CFG -> POST /api/v1/cfg -> CfgPrinter -> CFG DOT
+Browser CDG -> POST /api/v1/cdg -> CdgPrinter -> CDG DOT
 
 DOT -> Graphviz Web Worker -> sanitized interactive SVG
 ```
@@ -33,9 +35,9 @@ POST /api/v1/cdg
 ### Native C++
 
 The C++ component adapts Clang's parser output into owning project models and
-contains all static-analysis semantics. `AstPrinter` writes an AST graph;
+contains all static-analysis semantics. `AstPrinter` writes an AST graph.
 `CfgPrinter` transforms the same AST model into a CFG, and `CdgPrinter`
-derives and writes its control-dependence graph.
+writes the function's CDG.
 
 Clang supplies syntax, source locations, and semantic facts. It does not supply
 the project's CFG. The implementation does not use `clang::CFG`, LLVM analysis
@@ -51,22 +53,21 @@ codes distinguish rejected source from internal analysis failures.
 
 ### Web client
 
-The browser provides the editor, AST/CFG selection, and graph interaction.
+The browser provides the editor, analysis selection, and graph interaction.
 The example selector loads a curated set of self-contained `.cpp` files
 directly from the native example corpus. Loading a file replaces the editor
 text. A build starts on explicit user action.
 
-Graphviz runs in a Web Worker. The worker reads node IDs, source ranges, and
-CDG branch metadata from DOT and returns them with the rendered SVG. The
+Graphviz runs in a Web Worker. The worker renders the native DOT and returns
+the SVG, node IDs, and source ranges. The
 client sanitizes the SVG before display and uses the supplied IDs to bind
 interactions. It converts UTF-8 byte offsets to Monaco's UTF-16 coordinates
 using the source snapshot submitted for analysis. Edits abort the current
 HTTP request and invalidate any graph or pending layout for that snapshot.
 
-The graph pane starts fitted to all functions. Function focus changes the
-viewport and visibility of function groups in the existing SVG. The CFG build
-displays execution edges first. The CDG controls switch among execution,
-dependence, and overlay views within the same layout.
+The graph pane starts fitted to all functions. CDG DOT specifies a
+top-aligned row of functions in source order and sets tree levels within
+each function. The user can focus a single function in any graph.
 
 ## Native module layout
 
@@ -76,7 +77,7 @@ dependence, and overlay views within the same layout.
 | `source` | Function identity and source byte ranges |
 | `ast` | Owning function AST and its invariants |
 | `cfg` | Owning CFG and the AST-to-CFG transformation |
-| `cdg` | Owning CDG, strong post-dominators, and CFG-to-CDG transformation |
+| `cdg` | Owning branch hierarchy and loop repetition derived from the CFG |
 | `dot` | DOT syntax and escaping |
 | `presentation` | Graph colors, shapes, labels, and serialization |
 | `clang_ast` | The only adapter from compiler objects to project AST values |
@@ -123,10 +124,9 @@ kept as an atomic operation rather than rejected. See
 [CFG graph model and coverage](cfg-model.md) for the complete contract and its
 deliberate abstractions.
 
-The native CDG retains one node per CFG node and derives strong,
-termination-sensitive control dependence. Infinite paths, no-return terminals,
-unreachable components, exceptional flow, indirect goto, and `asm goto` are
-part of the model. See [CDG model and semantics](cdg-model.md).
+The CDG is a function-rooted hierarchy of explicit branches. The
+native CFG construction supplies branch ownership and source provenance
+to the CDG builder. See [CDG branch hierarchy](cdg-model.md).
 
 ## Deliberate limits
 

@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace cdg = mycpptools::cdg;
 namespace cfg = mycpptools::cfg;
@@ -39,12 +40,10 @@ static void exposesMappingAndKinds() {
   MYCPPTOOLS_EXPECT_EQ(FunctionGraph.nodeForCfg(cfg::CfgNodeId(1)),
                        cdg::CdgNodeId(1));
   MYCPPTOOLS_EXPECT_EQ(cdg::toString(cdg::CdgNodeKind::Predicate), "predicate");
-  MYCPPTOOLS_EXPECT_EQ(cdg::toString(cdg::CdgEdgeKind::ExceptionalControl),
-                       "exceptional control");
+  MYCPPTOOLS_EXPECT_EQ(cdg::toString(cdg::CdgEdgeKind::LoopRepetition),
+                       "loop-repetition");
   MYCPPTOOLS_EXPECT_EQ(cdg::toCdgNodeKind(cfg::CfgNodeKind::Condition),
                        cdg::CdgNodeKind::Predicate);
-  MYCPPTOOLS_EXPECT_EQ(cdg::toCdgEdgeKind(cfg::CfgEdgeKind::ExceptionBranch),
-                       cdg::CdgEdgeKind::ExceptionalControl);
   MYCPPTOOLS_EXPECT_THROWS(FunctionGraph.nodeForCfg(cfg::CfgNodeId(2)),
                            std::out_of_range);
 }
@@ -89,31 +88,33 @@ static void rejectsInconsistentMapping() {
       std::invalid_argument);
 }
 
-static void rejectsMismatchedExceptionalKind() {
+static void rejectsInvalidStructuralParentsAndRepetition() {
   test::CfgTestGraph CfgBuilder;
-  const cfg::CfgNodeId Call =
-      CfgBuilder.addNode(cfg::CfgNodeKind::Operation, "call");
-  (void)CfgBuilder.connect(CfgBuilder.Entry, Call, cfg::CfgEdgeKind::Flow);
-  (void)CfgBuilder.connect(Call, CfgBuilder.Exit, cfg::CfgEdgeKind::Flow);
-  const cfg::CfgEdgeId Exception = CfgBuilder.connect(
-      Call, CfgBuilder.Exit, cfg::CfgEdgeKind::ExceptionBranch, "throws");
-  const cfg::FunctionCfgGraph Cfg = CfgBuilder.finish();
+  const auto Work = CfgBuilder.addNode(cfg::CfgNodeKind::Operation, "work");
+  (void)CfgBuilder.connect(CfgBuilder.Entry, Work, cfg::CfgEdgeKind::Flow);
+  (void)CfgBuilder.connect(Work, CfgBuilder.Exit, cfg::CfgEdgeKind::Flow);
+  const auto Cfg = CfgBuilder.finish();
   cdg::CdgGraph Graph;
-  const cdg::CdgNodeId Entry = Graph.addNode(
-      makeNode(cdg::CdgNodeKind::Entry, cfg::CfgNodeId(0), "Entry"));
-  const cdg::CdgNodeId Exit = Graph.addNode(
-      makeNode(cdg::CdgNodeKind::Exit, cfg::CfgNodeId(1), "Exit"));
-  const cdg::CdgNodeId CallNode =
-      Graph.addNode(makeNode(cdg::CdgNodeKind::Operation, Call, "call"));
+  const auto Entry =
+      Graph.addNode(makeNode(cdg::CdgNodeKind::Entry, Cfg.entry(), "Entry"));
+  const auto Exit =
+      Graph.addNode(makeNode(cdg::CdgNodeKind::Exit, Cfg.exit(), "Exit"));
+  const auto Child =
+      Graph.addNode(makeNode(cdg::CdgNodeKind::Operation, Work, "work"));
   Graph.setRoot(Entry);
-  (void)Graph.addEdge(CallNode, Exit,
-                      cdg::CdgEdge{cdg::CdgEdgeKind::Control, Exception,
-                                   cfg::CfgEdgeKind::ExceptionBranch,
-                                   "throws"});
 
-  MYCPPTOOLS_EXPECT_THROWS(
-      cdg::FunctionCdgGraph(Cfg, std::move(Graph), {Entry, Exit, CallNode}),
-      std::invalid_argument);
+  const std::vector Nodes{Entry, Exit, Child};
+  MYCPPTOOLS_EXPECT_THROWS(cdg::FunctionCdgGraph(Cfg, Graph, Nodes),
+                           std::invalid_argument);
+  (void)Graph.addEdge(Entry, Child, {cdg::CdgEdgeKind::Structural});
+  const auto Valid = Graph;
+  (void)Graph.addEdge(Entry, Child, {cdg::CdgEdgeKind::Structural});
+  MYCPPTOOLS_EXPECT_THROWS(cdg::FunctionCdgGraph(Cfg, Graph, Nodes),
+                           std::invalid_argument);
+  Graph = Valid;
+  (void)Graph.addEdge(Child, Child, {cdg::CdgEdgeKind::LoopRepetition});
+  MYCPPTOOLS_EXPECT_THROWS(cdg::FunctionCdgGraph(Cfg, Graph, Nodes),
+                           std::invalid_argument);
 }
 
 int main() {
@@ -122,6 +123,7 @@ int main() {
       {"rejects missing and duplicate origins",
        rejectsMissingAndDuplicateOrigins},
       {"rejects inconsistent mapping", rejectsInconsistentMapping},
-      {"rejects mismatched exceptional kind", rejectsMismatchedExceptionalKind},
+      {"rejects invalid structural parents and repetition",
+       rejectsInvalidStructuralParentsAndRepetition},
   });
 }
